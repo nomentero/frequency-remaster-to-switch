@@ -1,5 +1,6 @@
 // The disc drive and the file service over the disc image FREQ_DISC: libcdvd sector reads and
-// cdrom0: files, both served from an ISO 9660 image of 2048-byte sectors.
+// cdrom0: files, both served from an ISO 9660 image of 2048-byte sectors or a raw CD dump (.bin) of
+// 2352-byte sectors.
 //
 // ponytail: a read finishes inside sceCdRead(), and the completion callback runs there too rather
 // than on libcdvd's callback thread. The game polls for it either way. The streaming calls
@@ -10,6 +11,8 @@
 // host/io/songs.py). Each ark the folders change is served as a rebuilt one placed past the end of
 // the image, made of new tables in the first 64 KiB, the disc's ark after them, and the folders'
 // files. The image itself is never written.
+
+#include "disc.h"
 
 #include <algorithm>
 #include <ctype.h>
@@ -91,29 +94,80 @@ unsigned long long g_llServedEnd = 0;
 std::vector<Piece> g_pieces;
 std::vector<ServedArk> g_servedArks;
 
-// A disc that is not there, or not an ISO 9660 image, stops the program. The console would show
-// its disc error screen and never start the game.
+// A raw CD dump (.bin) has 2352-byte sectors, the 2048 data bytes of each g_nRawData into it (16 in
+// Mode 1, 24 in Mode 2 Form 1). 0 for an ISO image.
+constexpr int kRawSectorSize = 2352;
+constexpr unsigned char kRawSync[12] = {
+    0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0};
+constexpr char kBootFile[] = "SCUS_971.25";
+unsigned g_nRawData = 0;
+
+// pread() of the disc's data bytes, as an ISO image has them. Other files are read as they are.
+ssize_t ReadDisc(int nFile, void *pBuffer, unsigned long long llLength, unsigned long long llAt) {
+    if (g_nRawData == 0 || nFile != g_nDisc) {
+        return pread(nFile, pBuffer, llLength, static_cast<off_t>(llAt));
+    }
+    constexpr unsigned kBatch = 32;
+    std::vector<unsigned char> raw(kBatch * kRawSectorSize);
+    unsigned char *pOut = static_cast<unsigned char *>(pBuffer);
+    unsigned long long llDone = 0;
+    while (llDone < llLength) {
+        const unsigned long long llSector = (llAt + llDone) / kSectorSize;
+        const unsigned nWithin = static_cast<unsigned>((llAt + llDone) % kSectorSize);
+        const unsigned nSectors = static_cast<unsigned>(std::min<unsigned long long>(
+            kBatch, (nWithin + llLength - llDone + kSectorSize - 1) / kSectorSize));
+        const ssize_t nRead = pread(nFile,
+                                    raw.data(),
+                                    static_cast<size_t>(nSectors) * kRawSectorSize,
+                                    static_cast<off_t>(llSector * kRawSectorSize));
+        const unsigned nWhole = nRead > 0 ? static_cast<unsigned>(nRead / kRawSectorSize) : 0;
+        for (unsigned i = 0; i < nWhole && llDone < llLength; ++i) {
+            const unsigned nFrom = i == 0 ? nWithin : 0;
+            const unsigned long long llPart =
+                std::min<unsigned long long>(kSectorSize - nFrom, llLength - llDone);
+            memcpy(pOut + llDone, raw.data() + i * kRawSectorSize + g_nRawData + nFrom, llPart);
+            llDone += llPart;
+        }
+        if (nWhole < nSectors) {
+            break;
+        }
+    }
+    return static_cast<ssize_t>(llDone);
+}
+
+const char *StateText(HostDiscState state) {
+    switch (state) {
+    case kDiscOk:
+        return "ready";
+    case kDiscMissing:
+        return "missing";
+    case kDiscUnreadable:
+        return "not a PlayStation 2 disc image";
+    case kDiscIncomplete:
+        return "incomplete";
+    case kDiscWrongGame:
+        return "another game";
+    }
+    return "unknown";
+}
+
+// The guide (host/core/guide.cpp) opens the image before the game starts. Without a screen, a
+// missing or wrong image stops the program, as the console would never start the game.
 int Disc() {
     if (g_nDisc >= 0) {
         return g_nDisc;
     }
-    const char *pszPath = getenv("FREQ_DISC");
-    if (pszPath == nullptr) {
-        fprintf(stderr, "DISC_ERROR FREQ_DISC is not set; point it at the game's disc image\n");
+    HostDiscReport report;
+    const HostDiscState state = HostDiscCheck(&report);
+    if (state != kDiscOk) {
+        const char *pszPath = getenv("FREQ_DISC");
+        fprintf(stderr,
+                "DISC_ERROR %s: %s (an ISO or a .bin of Frequency (USA), %s)\n",
+                pszPath != nullptr ? pszPath : "FREQ_DISC is not set",
+                StateText(state),
+                kBootFile);
         exit(2);
     }
-    g_nDisc = open(pszPath, O_RDONLY | O_CLOEXEC);
-    unsigned char abDescriptor[kSectorSize];
-    struct stat status;
-    if (g_nDisc < 0 ||
-        pread(g_nDisc, abDescriptor, kSectorSize, kVolumeDescriptorSector * kSectorSize) !=
-            kSectorSize ||
-        memcmp(abDescriptor, "\1CD001", 6) != 0 || fstat(g_nDisc, &status) != 0) {
-        fprintf(stderr, "DISC_ERROR %s is not an ISO 9660 disc image\n", pszPath);
-        exit(2);
-    }
-    g_llImageSize = static_cast<unsigned long long>(status.st_size);
-    g_llServedEnd = g_llImageSize;
     return g_nDisc;
 }
 
@@ -121,7 +175,7 @@ int Disc() {
 // read past the end comes back short.
 ssize_t ReadImage(void *pBuffer, unsigned long long llLength, unsigned long long llAt) {
     if (llAt + llLength <= g_llImageSize || llAt + llLength > g_llServedEnd) {
-        return pread(Disc(), pBuffer, llLength, static_cast<off_t>(llAt));
+        return ReadDisc(Disc(), pBuffer, llLength, llAt);
     }
     unsigned char *pOut = static_cast<unsigned char *>(pBuffer);
     memset(pOut, 0, llLength);
@@ -135,10 +189,9 @@ ssize_t ReadImage(void *pBuffer, unsigned long long llLength, unsigned long long
         const unsigned long long llFrom = piece.nSource + (llFirst - piece.nAt);
         if (piece.nFile == -2) {
             memcpy(pTo, piece.tables.data() + llFrom, llEnd - llFirst);
-        } else if (pread(piece.nFile == -1 ? g_nDisc : piece.nFile,
-                         pTo,
-                         llEnd - llFirst,
-                         static_cast<off_t>(llFrom)) != static_cast<ssize_t>(llEnd - llFirst)) {
+        } else if (ReadDisc(
+                       piece.nFile == -1 ? g_nDisc : piece.nFile, pTo, llEnd - llFirst, llFrom) !=
+                   static_cast<ssize_t>(llEnd - llFirst)) {
             return -1;
         }
         if (piece.nFile >= 0) {
@@ -228,6 +281,41 @@ bool FindFile(const char *pszPath, unsigned *pnLsn, unsigned *pnSize, bool *pbDi
     *pnSize = nSize;
     *pbDirectory = bDirectory;
     return true;
+}
+
+// The image at g_nDisc: complete (as long as its volume), and Frequency (USA) by its boot file.
+HostDiscState CheckImage(HostDiscReport *pReport) {
+    unsigned char abSector[kSectorSize];
+    pReport->llHave = g_llImageSize;
+    if (!ReadSectors(kVolumeDescriptorSector, 1, abSector)) {
+        return kDiscIncomplete;
+    }
+    if (memcmp(abSector, "\1CD001", 6) != 0) {
+        return kDiscUnreadable;
+    }
+    pReport->llWant = static_cast<unsigned long long>(ReadLe32(abSector + 80)) * kSectorSize;
+    if (pReport->llHave < pReport->llWant) {
+        return kDiscIncomplete;
+    }
+    unsigned nLsn = 0;
+    unsigned nSize = 0;
+    bool bDirectory = false;
+    if (!FindFile("SYSTEM.CNF", &nLsn, &nSize, &bDirectory) || bDirectory ||
+        !ReadSectors(nLsn, 1, abSector)) {
+        return kDiscUnreadable;
+    }
+    const std::string config(reinterpret_cast<const char *>(abSector),
+                             std::min<unsigned>(nSize, kSectorSize));
+    const size_t nAt = config.find(":\\");
+    if (nAt == std::string::npos) {
+        return kDiscUnreadable;
+    }
+    const std::string boot = config.substr(nAt + 2, config.find_first_of(";\r\n", nAt) - nAt - 2);
+    if (strcasecmp(boot.c_str(), kBootFile) != 0) {
+        snprintf(pReport->szGame, sizeof(pReport->szGame), "%s", boot.c_str());
+        return kDiscWrongGame;
+    }
+    return kDiscOk;
 }
 
 // With FREQ_LOG_MISSING=1, every disc file the game asks for and does not get is reported.
@@ -396,10 +484,10 @@ void ServeArk(SongArk &ark, const char *pszName) {
         unsigned char abTail[4];
         if (key.second.size() > 3 && key.second.compare(key.second.size() - 3, 3, ".gz") == 0 &&
             last.nLength >= 4 &&
-            pread(last.nFile == -1 ? g_nDisc : last.nFile,
-                  abTail,
-                  4,
-                  static_cast<off_t>(last.nSource + last.nLength - 4)) == 4) {
+            ReadDisc(last.nFile == -1 ? g_nDisc : last.nFile,
+                     abTail,
+                     4,
+                     last.nSource + last.nLength - 4) == 4) {
             nSize = ReadLe32(abTail);
         }
         const ArkFile file{key, llDataAt, static_cast<unsigned>(llLength), nSize};
@@ -633,6 +721,49 @@ bool FindServedFile(const char *pszPath, unsigned *pnLsn, unsigned *pnSize, bool
 } // namespace
 
 extern "C" {
+
+HostDiscState HostDiscCheck(HostDiscReport *pReport) {
+    memset(pReport, 0, sizeof(*pReport));
+    if (g_nDisc >= 0) {
+        return kDiscOk;
+    }
+    if (HostFindDisc != nullptr) {
+        HostFindDisc();
+    }
+    const char *pszPath = getenv("FREQ_DISC");
+    if (pszPath == nullptr || *pszPath == '\0') {
+        return kDiscMissing;
+    }
+    const char *pszName = strrchr(pszPath, '/');
+    snprintf(
+        pReport->szName, sizeof(pReport->szName), "%s", pszName != nullptr ? pszName + 1 : pszPath);
+    const int nFile = open(pszPath, O_RDONLY | O_CLOEXEC);
+    struct stat status;
+    if (nFile < 0 || fstat(nFile, &status) != 0 || !S_ISREG(status.st_mode)) {
+        if (nFile >= 0) {
+            close(nFile);
+        }
+        return kDiscMissing;
+    }
+    unsigned char abHead[16] = {};
+    const bool bRaw = pread(nFile, abHead, sizeof(abHead), 0) == sizeof(abHead) &&
+                      memcmp(abHead, kRawSync, sizeof(kRawSync)) == 0;
+    const unsigned long long llSize = static_cast<unsigned long long>(status.st_size);
+    g_nDisc = nFile;
+    g_nRawData = bRaw ? (abHead[15] == 1 ? 16 : 24) : 0;
+    g_llImageSize = bRaw ? llSize / kRawSectorSize * kSectorSize : llSize;
+    g_llServedEnd = g_llImageSize;
+    const HostDiscState state = CheckImage(pReport);
+    if (state != kDiscOk) {
+        close(nFile);
+        g_nDisc = -1;
+        g_nRawData = 0;
+        g_llImageSize = g_llServedEnd = 0;
+        return state;
+    }
+    fprintf(stderr, "disc: %s (%s)\n", pszPath, bRaw ? "raw CD sectors" : "ISO");
+    return kDiscOk;
+}
 
 int sceCdInit(int) {
     Disc();

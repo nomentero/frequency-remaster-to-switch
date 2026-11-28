@@ -282,6 +282,10 @@ __attribute__((weak)) void HostGfxDma(int, uint32_t, uint32_t, uint32_t, uint32_
 __attribute__((weak)) void HostGfxVsync() {
 }
 
+__attribute__((weak)) int HostGfxDrawing() {
+    return 0;
+}
+
 __attribute__((weak)) void HostGfxReadImage(void *, unsigned) {
 }
 

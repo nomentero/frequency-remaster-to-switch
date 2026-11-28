@@ -28,6 +28,7 @@
 
 #include <ps5platform/kernel.h>
 
+#include "../io/disc.h"
 #include "hostlogs.h"
 
 #define TITLE_DIR "/app0"
@@ -467,21 +468,86 @@ static void InTitleFolder(const char *pszKey, const char *pszDefault) {
     }
 }
 
-__attribute__((constructor(102))) static void FindGameFiles(void) {
-    static char s_szIso[256];
+// The first .iso in the title folder, else the first .bin, as FREQ_DISC. A FREQ_DISC of
+// frequency.ini is left as it is.
+void HostFindDisc(void) {
+    static char s_szPath[1024];
+    const char *pszDisc = getenv("FREQ_DISC");
+    if (pszDisc != NULL && strcmp(pszDisc, s_szPath) != 0) {
+        return;
+    }
+    char szIso[256] = "";
+    char szBin[256] = "";
     DIR *pDirectory = opendir(TITLE_DIR);
     for (struct dirent *pEntry; pDirectory != NULL && (pEntry = readdir(pDirectory)) != NULL;) {
         const size_t nLength = strlen(pEntry->d_name);
-        if (nLength > 4 && nLength < sizeof(s_szIso) &&
-            strcasecmp(pEntry->d_name + nLength - 4, ".iso") == 0) {
-            strcpy(s_szIso, pEntry->d_name);
+        if (nLength <= 4 || nLength >= sizeof(szIso) || pEntry->d_name[0] == '.') {
+            continue;
+        }
+        if (strcasecmp(pEntry->d_name + nLength - 4, ".iso") == 0) {
+            strcpy(szIso, pEntry->d_name);
             break;
+        }
+        if (szBin[0] == '\0' && strcasecmp(pEntry->d_name + nLength - 4, ".bin") == 0 &&
+            strcasecmp(pEntry->d_name, "eboot.bin") != 0) {
+            strcpy(szBin, pEntry->d_name);
         }
     }
     if (pDirectory != NULL) {
         closedir(pDirectory);
     }
-    InTitleFolder("FREQ_DISC", s_szIso[0] != '\0' ? s_szIso : NULL);
+    const char *pszImage = szIso[0] != '\0' ? szIso : szBin;
+    if (pszImage[0] == '\0') {
+        unsetenv("FREQ_DISC");
+        s_szPath[0] = '\0';
+        return;
+    }
+    snprintf(s_szPath, sizeof(s_szPath), "%s/%s", TITLE_DIR, pszImage);
+    setenv("FREQ_DISC", s_szPath, 1);
+}
+
+// The title folder where the installer put it. /app0 is a nullfs view of it, and nullfs keeps the
+// files' inode numbers. The homebrew folder whose eboot.bin has /app0's inode is the one.
+const char *HostDiscFolder(void) {
+    static char s_szFolder[512];
+    if (s_szFolder[0] != '\0') {
+        return s_szFolder;
+    }
+    snprintf(s_szFolder, sizeof(s_szFolder), "/data/homebrew/PPSA64010");
+    struct stat app;
+    if (stat(TITLE_DIR "/eboot.bin", &app) != 0) {
+        return s_szFolder;
+    }
+    static const char *const kRoots[] = {"/data/homebrew",
+                                         "/mnt/ext0/homebrew",
+                                         "/mnt/ext1/homebrew",
+                                         "/mnt/usb0/homebrew",
+                                         "/mnt/usb1/homebrew",
+                                         "/mnt/usb2/homebrew",
+                                         "/mnt/usb3/homebrew"};
+    for (size_t i = 0; i < sizeof(kRoots) / sizeof(kRoots[0]); ++i) {
+        DIR *pDirectory = opendir(kRoots[i]);
+        for (struct dirent *pEntry; pDirectory != NULL && (pEntry = readdir(pDirectory)) != NULL;) {
+            char szPath[512];
+            struct stat candidate;
+            snprintf(szPath, sizeof(szPath), "%s/%s/eboot.bin", kRoots[i], pEntry->d_name);
+            if (pEntry->d_name[0] != '.' && stat(szPath, &candidate) == 0 &&
+                candidate.st_ino == app.st_ino && candidate.st_size == app.st_size) {
+                snprintf(s_szFolder, sizeof(s_szFolder), "%s/%s", kRoots[i], pEntry->d_name);
+                closedir(pDirectory);
+                return s_szFolder;
+            }
+        }
+        if (pDirectory != NULL) {
+            closedir(pDirectory);
+        }
+    }
+    return s_szFolder;
+}
+
+__attribute__((constructor(102))) static void FindGameFiles(void) {
+    InTitleFolder("FREQ_DISC", NULL);
+    HostFindDisc();
     InTitleFolder("FREQ_MC", "memcard");
     InTitleFolder("FREQ_SONGS", "songs");
     fprintf(stderr, "PS5: disc %s, memory card %s\n", getenv("FREQ_DISC"), getenv("FREQ_MC"));

@@ -57,24 +57,22 @@ Captured on a PS5 at 4K and shown here at 1080p.
 
 - A PS5 with a homebrew setup that installs titles from `/data/homebrew`, and an FTP server on the
   console. The remaster is tested on firmware 13.60 with etaHEN.
-- An ISO image of your copy of _FreQuency_ (USA), SCUS-97125, with 2048-byte sectors.
-
-A raw CD dump (a `.bin` with a `.cue`) converts to an ISO by copying the 2048 data bytes out of
-each 2352-byte sector:
-
-```shell
-python3 -c "import sys;f=open(sys.argv[1],'rb');o=open(sys.argv[2],'wb');[o.write(s[24:2072]) for s in iter(lambda:f.read(2352),b'')]" 'Frequency (USA).bin' 'Frequency (USA).iso'
-```
+- A disc image of your copy of _FreQuency_ (USA), SCUS-97125: an `.iso`, or the `.bin` of a raw
+  CD dump (`.bin` and `.cue`). The `.cue` is not needed.
 
 ## Installing on a PS5
 
 1. Download `Frequency-PS5-<version>.zip` from the
    [latest release](https://github.com/thesmokesession-bit/frequency-remaster/releases/latest) and
    unzip it. The zip has a single `PPSA64010` folder.
-2. Put your ISO in the `PPSA64010` folder. Any file name works. The game uses the first `.iso`
-   file in the folder.
+2. Put your `.iso` or `.bin` in the `PPSA64010` folder. Any file name works. The game uses the
+   first `.iso` in the folder, or else the first `.bin`.
 3. Copy the `PPSA64010` folder to `/data/homebrew/` on the PS5 with an FTP client.
 4. Let your homebrew installer register the title, then start _Frequency_ from the home screen.
+
+When the disc image is missing, still copying, unreadable, or another game's, the game shows a
+guide screen with the problem and the folder the image goes in. The guide checks the folder each
+second, and the game starts once the image is there.
 
 Saves go to `memcard/` in the title folder, and settings go to `frequency.ini` beside it.
 `frequency.ini.example` in the zip documents every setting.

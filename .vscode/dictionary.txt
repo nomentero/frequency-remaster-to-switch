@@ -800,11 +800,13 @@ getaddrinfo
 getallconnectstatesmct
 getargs
 getattro
+getbbox
 getbuildinfo
 getcompiler
 getconnectstatemct
 getcopyright
 getenv
+getmetrics
 getmtime
 getpath
 getpathp
@@ -858,6 +860,7 @@ gsram
 gsregs
 gszbufaddr
 gtdf
+guidefont
 handleui
 handoff
 hangpoint
@@ -4297,6 +4300,8 @@ testregistry
 texa
 texburn
 texclut
+texel
+texels
 texes
 texflush
 texgen
@@ -4363,6 +4368,7 @@ tnlseekerfade
 tnlsnake
 tnlstr
 tnlutil
+tobytes
 toggleghostmsg
 togglemode
 toolstream

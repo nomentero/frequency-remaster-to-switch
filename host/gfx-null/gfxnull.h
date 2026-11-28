@@ -48,6 +48,9 @@ void HostGfxVsync(void);
  * pace), keeping the game's timers going meanwhile. */
 void HostGfxWaitPresented(unsigned nTick);
 
+/** Whether a renderer draws the GS's frames (it starts on the first call); 0 for the null one. */
+int HostGfxDrawing(void);
+
 /** The vertical blanks so far, at 59.94 Hz. The first call starts the count. */
 unsigned HostVblankCount(void);
 

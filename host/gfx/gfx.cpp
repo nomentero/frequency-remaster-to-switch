@@ -560,6 +560,10 @@ void __wrap__Z14HostBreadcrumbPKc(const char *pszName) {
     __real__Z14HostBreadcrumbPKc(pszName);
 }
 
+int HostGfxDrawing() {
+    return Drawing();
+}
+
 void HostGfxDma(int nChannel, uint32_t nMadr, uint32_t nQwc, uint32_t nTadr, uint32_t nChcr) {
     if ((nChannel != kVif1Channel && nChannel != kGifChannel) || !Drawing()) {
         return;

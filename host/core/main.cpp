@@ -10,6 +10,7 @@
 
 #include <exception>
 
+#include "../io/disc.h"
 #include "hostlogs.h"
 #include "lowmem.h"
 
@@ -193,6 +194,7 @@ void *RunGame(void *pSelfTest) {
     if (pszSelfTest != nullptr && strcmp(pszSelfTest, "report") == 0) {
         return reinterpret_cast<void *>(static_cast<intptr_t>(HostReportSelfTest()));
     }
+    HostDiscGuide();
     fprintf(stderr, "GAME_MAIN_REACHED\n");
     return reinterpret_cast<void *>(static_cast<intptr_t>(GameMain()));
 }

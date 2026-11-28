@@ -32,6 +32,8 @@ add_executable(
   resonance_host
   core/cycles.cpp
   core/extras.cpp
+  core/guide.cpp
+  core/guidefont.S
   core/heap.c
   core/libc.c
   core/logs.cpp
@@ -67,6 +69,9 @@ set_source_files_properties(
   PROPERTIES COMPILE_OPTIONS "-Wa,-I${CMAKE_CURRENT_SOURCE_DIR}/core"
              OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/core/vu0microcode.bin;\
 ${CMAKE_CURRENT_SOURCE_DIR}/core/vu1microcode.bin")
+set_source_files_properties(
+  core/guidefont.S PROPERTIES COMPILE_OPTIONS "-Wa,-I${CMAKE_CURRENT_SOURCE_DIR}/core"
+                              OBJECT_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/core/guidefont.bin")
 
 # The metagame screens and the script interface link whole, as in the Emotion Engine build.
 set(RESONANCE_HOST_ARCHIVES ${RESONANCE_LIBRARIES})
