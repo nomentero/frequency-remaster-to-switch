@@ -27,6 +27,7 @@
 
 #include "game/globalsettings.h"
 #include "game/grooveworld.h"
+#include "hostresults.h"
 #include "sch/tempomap.h"
 
 extern "C" int HostRand(void);                           // host/core/libc.c: the console C library's rand()
@@ -331,6 +332,10 @@ void Catcher::MissGem(int nTick, int nGem) {
 
 #ifdef RESONANCE_HOST
     HostEvent("miss track=%d gem=%d tick=%d songns=%lld", mTrack, nGem, nTick, mClock->Now());
+    HostResultsGem(mPlayer->GetInputSlot(), nTick / mTicksPerBar.mTick, 0);
+#endif
+#ifndef RESONANCE_HOST
+#line 208
 #endif
     CatchMsg msg(nTick, mTrack, nGem, kCatchMiss, mPlayer, kNoProgress, kNoProgress);
     Send(&msg);
@@ -349,6 +354,10 @@ void Catcher::MissGem(int nTick, int nGem) {
 void Catcher::CatchGem(int nTick, int nGem) {
 #ifdef RESONANCE_HOST
     HostEvent("hit track=%d gem=%d tick=%d songns=%lld", mTrack, nGem, nTick, mClock->Now());
+    HostResultsGem(mPlayer->GetInputSlot(), nTick / mTicksPerBar.mTick, 1);
+#endif
+#ifndef RESONANCE_HOST
+#line 226
 #endif
     // The tick is stored without the finiteness check.
     mLastCaughtPosition.mTick = nTick;

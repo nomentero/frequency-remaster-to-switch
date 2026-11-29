@@ -14,6 +14,10 @@
 //   packet   any to all: the game's number, a packet type, and the packet's saveGuts() bytes
 //   roster   host to all: for each slot, whether it is in the room, the host's round trip to it
 //            (ms, two bytes), and its name; the online page lists it
+//   battle   host to all, before a start: the game's number; that song is a battle (FREQ_BATTLE=1
+//            on the host, a solo song)
+//   score    any to all in a battle: the game's number, the song tick and the score (four bytes
+//            each), and whether the score is final
 
 #include <algorithm>
 #include <stdint.h>
@@ -52,6 +56,8 @@
 
 void HostOnlinePageFrame(); // lobby.cpp
 void HostOnlinePageHide();
+extern "C" void HostEvent(const char *pszFormat, ...);                    // host/core/logs.cpp
+extern "C" void HostNotify(const char *pszMessage) __attribute__((weak)); // host/ps5/ps5.c
 
 namespace {
 
@@ -62,6 +68,8 @@ enum RoomMessage : unsigned char {
     kGo = 4,
     kPacket = 5,
     kRoster = 6,
+    kBattle = 7,
+    kScore = 8,
 };
 
 constexpr int kMaxPlayers = kIDableInitialSlots;
@@ -84,9 +92,24 @@ struct Seat {
 // The game the room plays now, and its players by identifier.
 struct NetGame {
     bool bActive = false;
+    bool bBattle = false;
     unsigned char nId = 0;
     Seat seats[kMaxPlayers];
 };
+
+// A battle: the room's song as a solo game on each machine, started together. Each machine sends
+// its score's changes with the song tick; the score readout shows the best rival's score at the
+// same tick under the player's own, and the higher final score wins.
+struct Battle {
+    bool bOn = false;
+    unsigned char nId = 0;
+    std::vector<std::pair<int, int>> timelines[kMaxPlayers]; // by slot: (song tick, score)
+    int anFinal[kMaxPlayers] = {-1, -1, -1, -1};
+    int nLastSent = -1;
+    bool bNotified = false;
+};
+Battle g_battle;
+int g_nBattleNext = -1; // a guest: the game number the host marked as a battle
 
 // What the validator measures packets against: the level's track count and its phrase steps.
 struct Bounds {
@@ -402,13 +425,18 @@ void OnStart(const unsigned char *pData, int nSize) {
                 "online: the host's song has no seat for this machine (the room is full)\n");
         return;
     }
-    params.mNetGame = 1;
+    const bool bBattle = g_nBattleNext == game.nId;
+    params.mNetGame = bBattle ? 0 : 1;
     g_early.clear();
     HostOnlinePageHide();
     pManager->SetParams(params);
-    pManager->SetGameMode(kGameModeNet);
+    pManager->SetGameMode(bBattle ? kGameModeSolo : kGameModeNet);
     g_game = game;
     g_game.bActive = true;
+    g_game.bBattle = bBattle;
+    g_battle = Battle();
+    g_battle.bOn = bBattle;
+    g_battle.nId = game.nId;
     Renderer::LoadCommon();
     Renderer::LoadLevel(params);
     g_bLoadPending = true;
@@ -475,6 +503,20 @@ void OnMessage(const unsigned char *pData, int nSize, int nFrom) {
         Seat roster[kMaxPlayers];
         if (ParseRoster(pData, nSize, roster)) {
             std::copy(roster, roster + kMaxPlayers, g_roster);
+        }
+    } else if (pData[0] == kBattle && nSize == 2 && !bHost && nFrom == 0) {
+        g_nBattleNext = pData[1];
+    } else if (pData[0] == kScore && nSize == 11 && g_battle.bOn && pData[1] == g_battle.nId &&
+               InRange(nFrom, kMaxPlayers) && nFrom != HostOnlineSlot() && pData[10] <= 1) {
+        const int nTick = Word(pData + 2, 0);
+        const int nScore = Word(pData + 2, 1);
+        std::vector<std::pair<int, int>> &timeline = g_battle.timelines[nFrom];
+        if (nScore >= 0 && (timeline.empty() || nTick >= timeline.back().first)) {
+            timeline.emplace_back(nTick, nScore);
+        }
+        if (pData[10] != 0) {
+            g_battle.anFinal[nFrom] = std::max(nScore, 0);
+            HostEvent("battle_final slot=%d score=%d", nFrom, nScore);
         }
     }
 }
@@ -566,6 +608,39 @@ public:
     std::vector<std::string> mSeen;
 };
 
+// The battle's result once every player's song has ended (also sent once as a notification), until
+// then "WAITING FOR YOUR RIVAL", and null outside a battle.
+const char *BattleResult() {
+    if (!g_battle.bOn) {
+        return nullptr;
+    }
+    const int nMine = g_battle.anFinal[std::max(HostOnlineSlot(), 0)];
+    int nRival = -1;
+    bool bWaiting = nMine < 0;
+    for (const Seat &seat : g_game.seats) {
+        if (seat.bUsed && seat.nSlot != HostOnlineSlot()) {
+            bWaiting = bWaiting || g_battle.anFinal[seat.nSlot] < 0;
+            nRival = std::max(nRival, g_battle.anFinal[seat.nSlot]);
+        }
+    }
+    if (bWaiting) {
+        return "WAITING FOR YOUR RIVAL";
+    }
+    const char *pszResult = nMine > nRival ? "YOU WIN THE BATTLE" :
+                            nMine < nRival ? "YOUR RIVAL WINS" :
+                                             "THE BATTLE IS A DRAW";
+    if (!g_battle.bNotified) {
+        g_battle.bNotified = true;
+        char szText[96];
+        snprintf(szText, sizeof(szText), "Battle: %s, %d to %d", pszResult, nMine, nRival);
+        HostEvent("battle_result mine=%d rival=%d result=%s", nMine, nRival, pszResult);
+        if (HostNotify != nullptr) {
+            HostNotify(szText);
+        }
+    }
+    return pszResult;
+}
+
 } // namespace
 
 extern "C" {
@@ -591,6 +666,7 @@ void HostOnlinePoll(void) {
     for (int nSize; (nSize = HostOnlineReceive(g_abMessage, sizeof(g_abMessage), &nFrom)) > 0;) {
         OnMessage(g_abMessage, nSize, nFrom);
     }
+    BattleResult(); // a rival's song that ends after this machine's sends the notification
     float flProgress;
     if (g_bLoadPending && Renderer::PollCommon(&flProgress) != 0 &&
         Renderer::PollLevel(&flProgress) != 0) {
@@ -605,10 +681,12 @@ void HostOnlinePoll(void) {
 // net game and tells the guests. Remixes, the tutorial, and the jukebox stay on this machine.
 void HostNetBeginGame(void) {
     GameManagerImpl *pManager = Manager();
-    if (pManager->GetGameMode() == kGameModeNet) {
+    if (pManager->GetGameMode() == kGameModeNet ||
+        (g_game.bActive && g_game.bBattle && HostOnlineSlot() > 0)) {
         return; // a guest's, from OnStart()
     }
     g_game.bActive = false;
+    g_battle.bOn = false;
     const GameParams &params = *pManager->GetParams();
     const int nMode = pManager->GetGameMode();
     const char *pszLevel = params.mLevelName.mStr != nullptr ? params.mLevelName.mStr : "";
@@ -647,11 +725,23 @@ void HostNetBeginGame(void) {
         fprintf(stderr, "online: no seat left for a guest; the song plays here only\n");
         return;
     }
+    const char *pszBattle = getenv("FREQ_BATTLE");
+    const bool bBattle = pszBattle != nullptr && strcmp(pszBattle, "1") == 0 &&
+                         nMode == kGameModeSolo && nHostPlayers == 1;
+    if (bBattle) {
+        Send(std::string{static_cast<char>(kBattle), static_cast<char>(game.nId)});
+        g_battle = Battle();
+        g_battle.bOn = true;
+        g_battle.nId = game.nId;
+    }
     Send(StartMessage(game, params));
     HostOnlineSetOpen(0);
-    pManager->SetGameMode(kGameModeNet);
+    if (!bBattle) {
+        pManager->SetGameMode(kGameModeNet);
+    }
     g_game = game;
     g_game.bActive = true;
+    g_game.bBattle = bBattle;
     fprintf(
         stderr, "online: room song %u, %d players (%d here)\n", game.nId, nPlayers, nHostPlayers);
 }
@@ -659,7 +749,7 @@ void HostNetBeginGame(void) {
 // In place of AddPersonaPlayers() in a net game: the world's net IO, this machine's seats as local
 // players in persona order, and the others' as NetPlayers. Returns 0 outside a net game.
 int HostNetAddPlayers(void) {
-    if (!g_game.bActive) {
+    if (!g_game.bActive || g_game.bBattle) {
         return 0;
     }
     GameManagerImpl *pManager = Manager();
@@ -789,8 +879,72 @@ void HostNetEndGame(void) {
         return;
     }
     g_game.bActive = false;
-    Manager()->SetGameMode(kGameModeLocal);
+    if (!g_game.bBattle) {
+        Manager()->SetGameMode(kGameModeLocal);
+    }
     HostOnlineSetOpen(1);
+}
+
+// Once a frame from the score readout in a song (host/core/progress.cpp): in a battle, sends this
+// machine's score when it changes, and returns the best rival's score at nTick; otherwise -1.
+int HostBattleScore(int nTick, int nScore) {
+    if (!g_battle.bOn || !g_game.bActive) {
+        return -1;
+    }
+    if (nScore != g_battle.nLastSent) {
+        g_battle.nLastSent = nScore;
+        std::string message{static_cast<char>(kScore), static_cast<char>(g_battle.nId)};
+        for (const int nWord : {nTick, nScore}) {
+            for (int i = 0; i < 4; ++i) {
+                message += static_cast<char>((static_cast<uint32_t>(nWord) >> (8 * i)) & 0xff);
+            }
+        }
+        Send(message + '\0');
+    }
+    int nBest = 0;
+    for (const auto &timeline : g_battle.timelines) {
+        int nAt = 0;
+        for (const auto &sample : timeline) {
+            if (sample.first > nTick) {
+                break;
+            }
+            nAt = sample.second;
+        }
+        nBest = std::max(nBest, nAt);
+    }
+    static int s_nLogged = -1;
+    if (nBest != s_nLogged) {
+        s_nLogged = nBest;
+        HostEvent("battle_rival tick=%d score=%d mine=%d", nTick, nBest, nScore);
+    }
+    return nBest;
+}
+
+// The song ended on this machine (GameManagerImpl::EndGame()), with nScore final.
+void HostBattleEnd(int nScore) {
+    if (!g_battle.bOn || g_battle.anFinal[std::max(HostOnlineSlot(), 0)] >= 0) {
+        return;
+    }
+    g_battle.anFinal[std::max(HostOnlineSlot(), 0)] = nScore;
+    std::string message{static_cast<char>(kScore), static_cast<char>(g_battle.nId)};
+    for (const int nWord : {0x7fffffff, nScore}) {
+        for (int i = 0; i < 4; ++i) {
+            message += static_cast<char>((static_cast<uint32_t>(nWord) >> (8 * i)) & 0xff);
+        }
+    }
+    Send(message + '\1');
+    HostEvent("battle_final slot=%d score=%d", HostOnlineSlot(), nScore);
+}
+
+// The battle's result for the end screen's title: won, lost, a draw, or waiting for a rival's
+// song to end; null outside a battle.
+const char *HostBattleTitle(void) {
+    return BattleResult();
+}
+
+// Whether this machine's song is a battle; GrooveWorld::StartPlay() records no score of it.
+int HostBattleOn(void) {
+    return g_battle.bOn && g_game.bActive;
 }
 
 // FREQ_SELFTEST=online, in place of the game (no disc): the host sends a packet of each class

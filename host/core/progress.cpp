@@ -38,6 +38,8 @@
 
 extern "C" void HostNotify(const char *pszMessage) __attribute__((weak)); // host/ps5/ps5.c
 extern "C" void HostBoardStart(void);                                     // host/net/online.cpp
+extern "C" int HostBattleScore(int nTick, int nScore);                    // host/net/netgame.cpp
+extern "C" void HostBattleEnd(int nScore);                                // host/net/netgame.cpp
 extern "C" void
 HostBoardBest(const char *pszLevel, int nDifficulty, int nScore, const char *pszName);
 
@@ -305,8 +307,13 @@ void HostRunBegin(const char *pszLevel, int nDifficulty, int bPlayback) {
 }
 
 // Once a frame from the score readout (src/app/hudscore.cpp): records the score's changes, and
-// returns the kept run's score at this song tick, or -1 when no ghost is shown.
+// returns the kept run's score at this song tick, or -1 when no ghost is shown. In an online
+// battle it returns the best rival's score instead.
 int HostGhostAt(int nScore) {
+    const int nRival = HostBattleScore(SongTick(), nScore);
+    if (nRival >= 0) {
+        return nRival;
+    }
     if (g_run.level.empty()) {
         return -1;
     }
@@ -321,6 +328,7 @@ int HostGhostAt(int nScore) {
 // live). A playback's presses come FREQ_INPUT_OFFSET_MS early (src/app/recorder.cpp), so its scores
 // do too; the readout notices a change at the next frame.
 void HostRunEnd(int nScore, int nStreak, float flRatio, int bCompleted) {
+    HostBattleEnd(nScore);
     if (g_run.level.empty()) {
         return;
     }

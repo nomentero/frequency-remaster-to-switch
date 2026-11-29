@@ -18,6 +18,13 @@
 #include "rnd/object.h"
 #include "rnd/text.h"
 #include "script/configquery.h"
+#ifdef RESONANCE_HOST
+#include "gfx/hostframe.h"
+#include "hostresults.h"
+#endif
+#ifndef RESONANCE_HOST
+#line 20
+#endif
 
 namespace {
 
@@ -165,5 +172,52 @@ void MetSoloStatsScreen::EnterAndShow() {
         kPercentFormat, static_cast<int>(pStats->GetRatio(kFirstPlayer) * kPercentScale))));
     mHotText->SetText(HxStr(Rnd::MakeString(kCountFormat, pStats->GetTally(kFirstPlayer))));
 
+#ifdef RESONANCE_HOST
+    sHostBreakdown = false;
+#endif
+#ifndef RESONANCE_HOST
+#line 167
+#endif
     MetScreen::EnterAndShow();
 }
+
+#ifdef RESONANCE_HOST
+bool MetSoloStatsScreen::sHostBreakdown = false;
+
+void MetSoloStatsScreen::HostToggleBreakdown() {
+    MetSoloStatsScreen *pScreen =
+        static_cast<MetSoloStatsScreen *>(ScreenRegistry()[HxStr("MetSoloStatsScreen")].mScreen);
+    HostResults results;
+    if (pScreen == nullptr || (!sHostBreakdown && HostResultsGet(kFirstPlayer, &results) == 0)) {
+        return;
+    }
+    HostEvent("breakdown_view shown=%d", !sHostBreakdown);
+    if (sHostBreakdown) {
+        pScreen->ResolveContainerViews();
+        pScreen->EnterAndShow();
+        return;
+    }
+    sHostBreakdown = true;
+    // The four parts take the panel's four rows of figures, top to bottom.
+    const char *const apszHeadings[] = {
+        kScoreHeading, kFirstCompleteHeading, kFirstPhraseHeading, kHotHeading};
+    Rnd::Text *const apValues[] = {
+        pScreen->mScoreText, pScreen->mCompleteText, pScreen->mPhraseText, pScreen->mHotText};
+    for (int i = 0; i < HOST_RESULT_PARTS; ++i) {
+        FindObject<Rnd::Text>(apszHeadings[i])
+            ->SetText(
+                HxStr(Rnd::MakeString("BARS %d-%d", results.anFirstBar[i], results.anLastBar[i])));
+        apValues[i]->SetText(HxStr(results.anCaught[i] + results.anMissed[i] > 0 ?
+                                       Rnd::MakeString(kPercentFormat, results.anPercent[i]) :
+                                       "-"));
+    }
+    FindObject<Rnd::Text>(kPanelHeading)->SetText(HxStr("BREAKDOWN"));
+    FindObject<Rnd::Text>(kSecondCompleteHeading)->SetText(HxStr(""));
+    FindObject<Rnd::Text>(kSecondPhraseHeading)->SetText(HxStr(""));
+    FindObject<Rnd::Text>(kSongHeading)->SetText(HxStr("LONGEST RUN"));
+    FindObject<Rnd::Text>(kSkillHeading)->SetText(HxStr("STREAK BREAKS"));
+    pScreen->mSongText->SetText(HxStr(Rnd::MakeString("%d GEMS", results.nLongestStreak)));
+    pScreen->mSkillText->SetText(HxStr(Rnd::MakeString(kCountFormat, results.nStreakBreaks)));
+    pScreen->MetScreen::EnterAndShow();
+}
+#endif

@@ -326,6 +326,52 @@ PadFeel g_feel[kMaxPlayers];
 // A report older than this means that no song is drawing (a menu, or the pause screen). The light
 // bar then holds the colour steady and the triggers go off.
 constexpr Uint32 kFeelStaleMs = 250;
+
+// Button remapping, while player nPlayer's song plays (the menus and the pause screen use the
+// standard buttons). FREQ_MAP_PRESET=left or right is a one-handed layout: the hand's three
+// nearest buttons catch the gems as L1, R1, and R2, and two more turn the tunnel as Left and
+// Right. FREQ_MAP_<BUTTON>=<BUTTON> makes the controller's button act as the other, over the
+// preset; NONE turns it off. An unset or empty key changes nothing.
+unsigned RemapButtons(int nPlayer, unsigned nPressed) {
+    static const char *const kLeftHand[][2] = {
+        {"LEFT", "L1"}, {"UP", "R1"}, {"RIGHT", "R2"}, {"L1", "LEFT"}, {"L2", "RIGHT"}};
+    static const char *const kRightHand[][2] = {
+        {"SQUARE", "L1"}, {"TRIANGLE", "R1"}, {"CIRCLE", "R2"}, {"R1", "LEFT"}, {"R2", "RIGHT"}};
+    if (nPlayer < 0 || nPlayer >= kMaxPlayers || !g_feel[nPlayer].bReported ||
+        SDL_GetTicks() - g_feel[nPlayer].nReportedAt >= kFeelStaleMs) {
+        return nPressed;
+    }
+    const char *pszPreset = getenv("FREQ_MAP_PRESET");
+    const bool bLeft = pszPreset != nullptr && strcmp(pszPreset, "left") == 0;
+    const bool bRight = pszPreset != nullptr && strcmp(pszPreset, "right") == 0;
+    unsigned nOut = nPressed & ~0xffffu;
+    for (const ButtonName &from : kButtons) {
+        if ((nPressed & from.nBit) == 0) {
+            continue;
+        }
+        const char *pszTo = from.pszName;
+        for (const auto &entry : bLeft ? kLeftHand : kRightHand) {
+            if ((bLeft || bRight) && strcmp(entry[0], from.pszName) == 0) {
+                pszTo = entry[1];
+            }
+        }
+        const char *pszSet = getenv((std::string("FREQ_MAP_") + from.pszName).c_str());
+        if (pszSet != nullptr && *pszSet != '\0') {
+            pszTo = pszSet;
+        }
+        for (const ButtonName &to : kButtons) {
+            if (strcmp(to.pszName, pszTo) == 0) {
+                nOut |= to.nBit;
+            }
+        }
+    }
+    static unsigned s_anLogged[kMaxPlayers];
+    if (nOut != nPressed && nPressed != s_anLogged[nPlayer]) {
+        HostEvent("remap player=%d pressed=0x%x acts=0x%x", nPlayer, nPressed, nOut);
+    }
+    s_anLogged[nPlayer] = nPressed;
+    return nOut;
+}
 // The light bar is sent at most this often while it changes.
 constexpr Uint32 kLightBarIntervalMs = 20;
 // The catch tick is a short, light buzz of the high-frequency motor.
@@ -866,7 +912,7 @@ int scePadRead(int nPort, int nSlot, unsigned char *pData) {
     const int nPlayer = PlayerAt(nPort, nSlot);
     const bool bIdle = g_photo.bOn || g_photo.bReleasing;
     const LivePad live = ReadLivePad(bIdle ? -1 : nPlayer);
-    const unsigned nHeld = bIdle ? 0 : HeldButtons(nPlayer) | live.nButtons;
+    const unsigned nHeld = bIdle ? 0 : RemapButtons(nPlayer, HeldButtons(nPlayer) | live.nButtons);
     const unsigned short nWire = static_cast<unsigned short>(~nHeld);
     pData[1] = kDualShockPressureMode;
     pData[2] = static_cast<unsigned char>(nWire >> 8);

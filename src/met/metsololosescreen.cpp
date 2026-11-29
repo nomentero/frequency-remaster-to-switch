@@ -10,6 +10,15 @@
 #include "met/metscreentitlescreen.h"
 #include "met/metstrings.h"
 #include "os/hxstr.h"
+#ifdef RESONANCE_HOST
+#include "met/metsolostatsscreen.h"
+
+constexpr int kCommandBreakdown = 7;          // Circle, as MetCommandMap codes it
+extern "C" const char *HostBattleTitle(void); // host/net/netgame.cpp: an online battle's result
+#endif
+#ifndef RESONANCE_HOST
+#line 12
+#endif
 
 namespace {
 
@@ -126,6 +135,15 @@ void MetSoloLoseScreen::HandleCommand(const MetScreenCommand *pCommand) {
         MetHelpScreen::SetText(HxStr(kNoName), mRenderer->mAnimationFrame);
         break;
 
+#ifdef RESONANCE_HOST
+    case kCommandBreakdown:
+        MetSoloStatsScreen::HostToggleBreakdown();
+        break;
+
+#endif
+#ifndef RESONANCE_HOST
+#line 128
+#endif
     default:
         break;
     }
@@ -167,6 +185,14 @@ void MetSoloLoseScreen::ShowButtons() {
         HxStr caption = MetConfigText(kMetStrTSoloLose, kCaptionConfigCode, kCaptionKey);
         MetScreenTitleScreen::SetTitle(caption);
     }
+#ifdef RESONANCE_HOST
+    if (const char *pszBattle = HostBattleTitle()) {
+        MetScreenTitleScreen::SetTitle(HxStr(pszBattle));
+    }
+#endif
+#ifndef RESONANCE_HOST
+#line 169
+#endif
     MetHelpScreen::SelectPreset(MetText(kMetStrHNoBackTitle, kPromptLayout));
     PushNamedScreen(HxStr(kHelpScreen));
     PushNamedScreen(HxStr(kSoloStatsScreen));

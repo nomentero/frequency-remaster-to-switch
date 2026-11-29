@@ -22,6 +22,6 @@ target_include_directories(ezmidi_host PRIVATE ${CMAKE_SOURCE_DIR}/src ${CMAKE_S
 target_compile_options(ezmidi_host PRIVATE -include ${CMAKE_CURRENT_SOURCE_DIR}/iop-names.h
                                            -Wno-int-to-pointer-cast -Wno-pointer-to-int-cast)
 
-add_library(resonance_audio STATIC audio.cpp)
+add_library(resonance_audio STATIC audio.cpp mic.cpp)
 target_link_libraries(resonance_audio PRIVATE resonance_common playspu2 ezmidi_host SDL2::SDL2)
 set_target_properties(resonance_audio PROPERTIES CXX_STANDARD 17)

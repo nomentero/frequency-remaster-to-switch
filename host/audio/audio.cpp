@@ -1110,6 +1110,8 @@ void OpenDevice() {
 
 extern "C" {
 
+int HostBattleOn(void); // host/net/netgame.cpp: an online battle's song never restarts
+
 // Practice mode (host/frequency.ini.example): FREQ_PRACTICE=1, or either key below, makes every
 // song a practice run. FREQ_PRACTICE_SPEED is the song's speed, 0.5 to 1 (or 50 to 100 percent).
 // FREQ_PRACTICE_LOOP repeats a section until the player quits or restarts: "9-16" for bars 9 to
@@ -1199,6 +1201,14 @@ void HostPracticeEnd(int bRestart) {
 
 int HostPracticeArmed() {
     return g_bPracticeArmed;
+}
+
+// Instant retry, FREQ_QUICK_RETRY (on unless 0): Select restarts a solo or local song, and a
+// restart from the pause menu skips the confirmation and the fade. A practice run always does.
+int HostQuickRetry() {
+    const char *pszValue = getenv("FREQ_QUICK_RETRY");
+    return g_bPracticeArmed ||
+           ((pszValue == nullptr || atoi(pszValue) != 0) && HostBattleOn() == 0);
 }
 
 // The practice loop of the armed song: 1 for bars, 2 for phrases, [*pFirst, *pEnd) from 0, 3 for

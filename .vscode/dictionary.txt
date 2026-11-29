@@ -1425,6 +1425,7 @@ mettutorialscreen
 metunlockstagesmsg
 mfir
 mgen
+micclicks
 middisabler
 midichase
 midionoffeffector
@@ -1627,6 +1628,7 @@ nubvproc
 nuiv
 nuivarbproc
 nuivproc
+nullfs
 nullplayer
 nullptr
 numlayers
@@ -4143,6 +4145,7 @@ spir
 spirv
 spjoinacceptpacket
 spjoindenypacket
+sprx
 spsm
 spubase
 sqrtss

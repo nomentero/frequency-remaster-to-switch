@@ -83,6 +83,21 @@ public:
      */
     virtual void ResolveContainerViews();
 
+#ifdef RESONANCE_HOST
+    /**
+     * Square on the solo end screens: swap the statistics for the results breakdown (the song in
+     * four parts by bar with the share of gems caught in each, the streak breaks, and the longest
+     * run of caught gems), or back.
+     */
+    static void HostToggleBreakdown();
+
+private:
+    static bool sHostBreakdown; // the breakdown shows; EnterAndShow() clears it
+#endif
+#ifndef RESONANCE_HOST
+#line 84
+#endif
+
 private:
     Rnd::Mat *mFreqMat;       // +0x8c "freq.mat"
     Rnd::Mat *mRankMat;       // +0x90 "egs_rank.mat"

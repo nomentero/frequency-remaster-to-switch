@@ -34,14 +34,17 @@ Releases include no game data. You need your own copy of _FreQuency_ (USA), SCUS
 - 5.1 surround with a spatial mix that plays each instrument from its lane in the tunnel.
 - DualSense support with the light bar in your player colour on the beat, adaptive-trigger clicks,
   and beat rumble.
-- Free online play for up to 4 players on 4 machines, with a three-word room code and no account.
+- Free online play for up to 4 players on 4 machines, with a three-word room code and no account,
+  and an online battle mode where everybody plays the same song with the rival's score under yours.
+- Instant retry, button remapping with one-handed layouts, a results breakdown by part of the run,
+  and a latency calibration that times the TV through the controller's microphone.
 - Local play for up to 4 players with a controller each.
 - Practice mode with slow-down at the same pitch and bar or phrase loops, plus no-fail, a wider
   timing window, unlock all, and a watch mode that plays every song by itself.
 - Two finished songs that are on the disc but never appear in the game (BT's _Godspeed_ and Kareem
   Caines' _Scratchotronic_), now playable.
 - Replays of your best runs with a ghost score, 25 achievements, and a friends scoreboard.
-- An in-game settings page with 34 settings in 7 sections, and signed automatic updates.
+- An in-game settings page with 53 settings in 8 sections, and signed automatic updates.
 
 ## Screenshots
 
@@ -137,8 +140,9 @@ Every feature has a line in `frequency.ini`, and most are also on the settings p
 ### Timing
 
 - Audio, video, and input offsets from -250 to 250 ms in 5 ms steps.
-- A calibration on the Game Options screen (press Square, then tap any button with the 12 clicks)
-  that sets the input offset.
+- A calibration on the Game Options screen that sets the input offset. Press Square and the
+  controller's microphone times 12 clicks from the TV by itself. Without a microphone, or when it
+  does not hear the clicks, tap any button with them instead.
 - To line up a TV, play a song and move VIDEO OFFSET until the gems arrive at the catcher on the
   beat you hear.
 
@@ -150,11 +154,16 @@ Every feature has a line in `frequency.ini`, and most are also on the settings p
 - Beat rumble with an adjustable lead of 0 to 180 ms for motors that respond late.
 - A song pauses itself when a controller disconnects, when the PS button or a system overlay covers
   the game, and when the console wakes from rest mode.
+- Button remapping in the BUTTONS section of the settings page. Any button can act as any other in
+  a song, and ONE-HANDED picks a layout for the left hand (the D-pad catches, L1 and L2 turn) or
+  the right hand (Square, Triangle, and Circle catch, R1 and R2 turn). The menus use the standard
+  buttons.
 
 ### Gameplay
 
+- Instant retry: Create (Select) restarts a solo or local song at once, and Restart in the pause
+  menu skips its confirmation.
 - Practice mode turns every song into a practice run with no energy drain and no score saved.
-  Select restarts the song at once.
 - Practice at 50 to 100 percent speed at the same pitch, and loop a range of bars or phrases.
 - No fail, and a timing window of 1.5 or 2 times the original.
 - Unlock all opens every arena and stage from the start. Unlike the game's cheat, progress and high
@@ -172,6 +181,9 @@ Every feature has a line in `frequency.ini`, and most are also on the settings p
 - Every solo song is recorded, and a new high score stores the run in `replays/`. Square on the
   results screen plays the run back.
 - The ghost shows the stored run's score at the same point of the song, under yours.
+- Circle on the results screen shows the results breakdown: the share of gems caught in each
+  quarter of the bars you played, the streak breaks, and the longest run of caught gems. Circle
+  again returns to the statistics.
 - 25 achievements, each with a console notification. `achievements.txt` in the title folder lists
   them.
 - A friends board shares each machine's best score per song with every machine that sets the same
@@ -209,6 +221,15 @@ The songs the host starts in Solo or Multiplayer start on every machine in the r
 plays one player with its first controller. Remixes and the tutorial are not shared. The console
 shows a notification when a machine joins or departs.
 
+### Online battle
+
+With ONLINE BATTLE on in the host's settings page (GAMEPLAY), a song the host starts in Solo is a
+battle. Every machine plays the song as a solo game, and all start together. The number under your
+score is the best rival's score at the same point of the song. When every song ends, the end
+screen's title and a notification give the result. Battles save no score or progress.
+
+### Connections
+
 The machines meet through [ntfy.sh](https://ntfy.sh), with every post signed with the room code,
 and then play directly over UDP port 47125. Most home routers need no change. If the machines fail
 to connect, forward port 47125 on the host's router to the host. A machine with the code can join
@@ -216,8 +237,8 @@ the room, and the words should be hard to guess.
 
 ## Settings page
 
-Open Options > Game Options and press Circle. The page lists 34 settings in 7 sections (DISPLAY,
-SOUND, TIMING, CONTROLLER, GAMEPLAY, ACCESSIBILITY, and SYSTEM).
+Open Options > Game Options and press Circle. The page lists 53 settings in 8 sections (DISPLAY,
+SOUND, TIMING, CONTROLLER, BUTTONS, GAMEPLAY, ACCESSIBILITY, and SYSTEM).
 
 - Up and Down pick a setting, and L1 and R1 jump to the previous or next section.
 - Left and Right change the setting and save it to `frequency.ini` at once.

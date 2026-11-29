@@ -76,9 +76,12 @@
 #ifdef RESONANCE_HOST
 // host/audio/audio.cpp: practice mode (FREQ_PRACTICE...).
 extern "C" int HostPracticeArmed(void);
+extern "C" int HostQuickRetry(void);
 extern "C" void HostPracticeSpeed(int bOn);
 extern "C" void HostPracticeEnd(int bRestart);
-extern "C" int HostWatch(void); // src/game/catcher.cpp: FREQ_WATCH
+extern "C" int HostWatch(void);    // src/game/catcher.cpp: FREQ_WATCH
+extern "C" int HostBattleOn(void); // host/net/netgame.cpp: an online battle's song
+#include "hostresults.h"
 #endif
 #ifndef RESONANCE_HOST
 #line 74
@@ -382,9 +385,10 @@ void GrooveWorld::StartPlay() {
         mGamer->mCheated = 1;
         HostPracticeSpeed(1);
     }
-    if (HostWatch() != 0) {
-        mGamer->mCheated = 1; // watch mode: the autoplay's run saves no score or progress
+    if (HostWatch() != 0 || HostBattleOn() != 0) {
+        mGamer->mCheated = 1; // watch mode and battles save no score or progress
     }
+    HostResultsReset();
 #endif
 #ifndef RESONANCE_HOST
 #line 347
@@ -433,9 +437,10 @@ void GrooveWorld::OnControllerReading(int nTag, int nPadIndex, int nButton, floa
         mCheatDetector->OnControllerReading(nTag, nPadIndex, nButton, flValue);
     }
 #ifdef RESONANCE_HOST
-    // Select restarts a practice run at once.
-    if (HostPracticeArmed() != 0 && nTag == kReadingTypeJoy && flValue > 0.0f &&
-        nButton == kPauseButton - 1) {
+    // Select restarts a solo or local song at once.
+    if (HostQuickRetry() != 0 && nTag == kReadingTypeJoy && flValue > 0.0f &&
+        nButton == kPauseButton - 1 && mIsPlayback == 0 && !mApp->IsJukeboxMode() &&
+        mApp->GetGameMode() != kGameModeNet && mIsTutorial == 0) {
         PostRestart();
         return;
     }
@@ -556,8 +561,8 @@ void GrooveWorld::Exit(int nMode, int bContinueJukebox, int bRestart) {
     [[maybe_unused]] Sch::CmdID id;
     id.mValue = kUnallocatedCommand; // Yes, the binary prepares this handle and never passes it.
 #ifdef RESONANCE_HOST
-    if (HostPracticeArmed() != 0 && bRestart != 0) {
-        mApp->GetWatchdogTimer()->PostIn(pFinish, Sch::Time{0}); // a practice restart: at once
+    if (HostQuickRetry() != 0 && bRestart != 0) {
+        mApp->GetWatchdogTimer()->PostIn(pFinish, Sch::Time{0}); // an instant retry: at once
     } else
 #endif
 #ifndef RESONANCE_HOST

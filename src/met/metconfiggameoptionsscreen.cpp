@@ -113,18 +113,30 @@ extern "C" int HostSaveSetting(const char *pszKey, const char *pszValue); // hos
 
 namespace {
 
-// Latency calibration, Square on this screen. The game's own key click sounds every 30 NTSC blanks;
-// the player taps any button but Triangle with it, which cancels. After kCalibrationTaps taps the
-// median of tap minus nearest click is the judging offset, FREQ_INPUT_OFFSET_MS, kept in the
-// settings file. Times are the watchdog's, as presses in a song are.
+// host/audio/mic.cpp: the microphone that times the clicks.
+extern "C" int HostMicStart(void);
+extern "C" long long HostMicNowNs(void);
+extern "C" int HostMicStop(const long long *anPlayedNs, int nPlayed, long long *pnLagNs);
+
+// Latency calibration, Square on this screen. The game's own key click sounds every 30 NTSC blanks.
+// With a microphone (the controller's on the PS5) the game times kCalibrationTaps clicks itself:
+// the delay most clicks are heard after is the judging offset, FREQ_INPUT_OFFSET_MS, saved in the
+// settings file. Without one, or when it does not hear them, the player taps any button but
+// Triangle with the clicks (Triangle cancels), and after kCalibrationTaps taps the median of tap
+// minus nearest click is the offset. Tap times are the watchdog's, as presses in a song are.
 constexpr long long kClickNs = 500500000;
 constexpr int kCalibrationTaps = 12;
 constexpr int kSquareCommand = 8; // MetCommandMap's code for Square
 
 bool g_bCalibrating = false;
+bool g_bListening = false;
 long long g_nFirstClickNs = 0;
 std::vector<long long> g_lags;
+std::vector<long long> g_played; // when each click played, on the microphone's clock
 Sch::CmdID g_clickCommand;
+Rnd::Text *g_pCalibrationLabel = nullptr;
+Rnd::Text *g_pCalibrationValue = nullptr;
+HxStr g_calibrationLabel;
 
 long long WatchdogTimerNs() {
     return Application::shared()->GetWatchdogTimer()->Now();
@@ -152,15 +164,64 @@ void PostClick(long long nInNs) {
     pCommand->Release();
 }
 
-void CalibrationClickCmd::Execute() {
-    PlaySoundByName("SND_MET_KEY1");
-    HostEvent("calclick ns=%lld", WatchdogTimerNs());
-    PostClick(kClickNs);
+// The next click on the grid from g_nFirstClickNs. A click runs at the first frame after it is
+// due, so timing each from the last would drift later by most of a frame per click.
+void PostNextClick() {
+    const long long nNow = WatchdogTimerNs();
+    const long long nNext = g_nFirstClickNs + ((nNow - g_nFirstClickNs) / kClickNs + 1) * kClickNs;
+    PostClick(nNext - nNow);
 }
 
 void StopCalibration() {
     g_bCalibrating = false;
     Application::shared()->GetWatchdogTimer()->Withdraw(g_clickCommand);
+    if (g_bListening) {
+        long long nLag = 0;
+        HostMicStop(nullptr, 0, &nLag);
+        g_bListening = false;
+    }
+}
+
+// Save the measured delay as the judging offset and show it.
+void SaveLag(long long nLagNs, const char *pszHow) {
+    char szText[32];
+    StopCalibration();
+    g_pCalibrationLabel->SetText(g_calibrationLabel);
+    const int nMs = static_cast<int>((nLagNs + (nLagNs < 0 ? -500000 : 500000)) / 1000000);
+    snprintf(szText, sizeof(szText), "%d", nMs);
+    const int bSaved = HostSaveSetting("FREQ_INPUT_OFFSET_MS", szText);
+    HostEvent("calibration lag_ms=%d median_ns=%lld saved=%d by=%s", nMs, nLagNs, bSaved, pszHow);
+    snprintf(szText, sizeof(szText), "LAG %d MS", nMs);
+    g_pCalibrationValue->SetText(HxStr(szText));
+}
+
+// The clicks played while listening have been heard (the last a click's length ago): save the
+// delay, or have the player tap with the clicks that go on.
+void FinishListening() {
+    long long nLag = 0;
+    const int nAgree = HostMicStop(g_played.data(), static_cast<int>(g_played.size()), &nLag);
+    g_bListening = false;
+    if (nAgree >= kCalibrationTaps / 2) {
+        SaveLag(nLag, "mic");
+        return;
+    }
+    char szText[32];
+    snprintf(szText, sizeof(szText), "NOT HEARD, TAP %d", kCalibrationTaps);
+    g_pCalibrationValue->SetText(HxStr(szText));
+    PostNextClick();
+}
+
+void CalibrationClickCmd::Execute() {
+    if (g_bListening && static_cast<int>(g_played.size()) == kCalibrationTaps) {
+        FinishListening();
+        return;
+    }
+    PlaySoundByName("SND_MET_KEY1");
+    HostEvent("calclick ns=%lld", WatchdogTimerNs());
+    if (g_bListening) {
+        g_played.push_back(HostMicNowNs());
+    }
+    PostNextClick();
 }
 
 // Handle a command while calibrating, or Square to start; false leaves it to the screen.
@@ -172,17 +233,25 @@ bool CalibrationCommand(int nCommand, Rnd::Text *pLabel, Rnd::Text *pValue, cons
         }
         g_bCalibrating = true;
         g_lags.clear();
+        g_played.clear();
+        g_pCalibrationLabel = pLabel;
+        g_pCalibrationValue = pValue;
+        g_calibrationLabel = label;
         g_nFirstClickNs = WatchdogTimerNs() + kClickNs;
+        g_bListening = HostMicStart() != 0;
         PostClick(kClickNs);
         pLabel->SetText(HxStr("LATENCY"));
         snprintf(szText, sizeof(szText), "TAP %d", kCalibrationTaps);
-        pValue->SetText(HxStr(szText));
+        pValue->SetText(HxStr(g_bListening ? "LISTENING" : szText));
         return true;
     }
     if (nCommand == kMetScreenCommandBack) {
         StopCalibration();
         pLabel->SetText(label);
         return false; // and the screen leaves as Back does
+    }
+    if (g_bListening) {
+        return true;
     }
     const long long nSince = WatchdogTimerNs() - g_nFirstClickNs;
     if (nSince < -kClickNs / 2) {
@@ -200,16 +269,8 @@ bool CalibrationCommand(int nCommand, Rnd::Text *pLabel, Rnd::Text *pValue, cons
         pValue->SetText(HxStr(szText));
         return true;
     }
-    StopCalibration();
-    pLabel->SetText(label);
     std::sort(g_lags.begin(), g_lags.end());
-    const long long nMedian = (g_lags[kCalibrationTaps / 2 - 1] + g_lags[kCalibrationTaps / 2]) / 2;
-    const int nMs = static_cast<int>((nMedian + (nMedian < 0 ? -500000 : 500000)) / 1000000);
-    snprintf(szText, sizeof(szText), "%d", nMs);
-    const int bSaved = HostSaveSetting("FREQ_INPUT_OFFSET_MS", szText);
-    HostEvent("calibration lag_ms=%d median_ns=%lld saved=%d", nMs, nMedian, bSaved);
-    snprintf(szText, sizeof(szText), "LAG %d MS", nMs);
-    pValue->SetText(HxStr(szText));
+    SaveLag((g_lags[kCalibrationTaps / 2 - 1] + g_lags[kCalibrationTaps / 2]) / 2, "taps");
     return true;
 }
 
@@ -230,7 +291,7 @@ static const char *const kHint = "SQUARE: CALIBRATE\nCIRCLE: SETTINGS";
 struct HostSetting {
     const char *pszKey, *pszLabel;
     bool bAtStart;
-    const char *apszValues[7], *apszNames[7];
+    const char *apszValues[18], *apszNames[18];
     const char *pszHelp;
     int nRange = 0, nStep = 0, nDefault = 0;
     // An action row has no values, and Cross runs pfnAction. Its value shows apszNames[0] until
@@ -244,8 +305,28 @@ static const char *const kHdFolder = "/app0/hd";
 static const char *const kHdFolder = "hd";
 #endif
 
+// A button row's values: the button it acts as in a song. SELECT and START show the DualSense's
+// names.
 // clang-format off
+#define BUTTON_ROW(KEY, LABEL)                                                                   \
+    {"FREQ_MAP_" KEY, LABEL, false,                                                              \
+     {"", "CROSS", "CIRCLE", "SQUARE", "TRIANGLE", "L1", "R1", "L2", "R2", "L3", "R3", "UP",      \
+      "DOWN", "LEFT", "RIGHT", "SELECT", "START", "NONE"},                                       \
+     {"DEFAULT", "CROSS", "CIRCLE", "SQUARE", "TRIANGLE", "L1", "R1", "L2", "R2", "L3", "R3",    \
+      "UP", "DOWN", "LEFT", "RIGHT", "CREATE", "OPTIONS", "OFF"},                                \
+     "IN A SONG, THIS BUTTON ACTS AS THE ONE SHOWN"}
 const HostSetting kHostSettings[] = {
+    {"FREQ_MAP_PRESET", "ONE-HANDED", false, {"", "left", "right"},
+     {"OFF", "LEFT HAND", "RIGHT HAND"}, "D-PAD AND L1 L2, OR SHAPES AND R1 R2"},
+    BUTTON_ROW("CROSS", "CROSS"), BUTTON_ROW("CIRCLE", "CIRCLE"), BUTTON_ROW("SQUARE", "SQUARE"),
+    BUTTON_ROW("TRIANGLE", "TRIANGLE"), BUTTON_ROW("L1", "L1"), BUTTON_ROW("R1", "R1"),
+    BUTTON_ROW("L2", "L2"), BUTTON_ROW("R2", "R2"), BUTTON_ROW("L3", "L3"), BUTTON_ROW("R3", "R3"),
+    BUTTON_ROW("UP", "UP"), BUTTON_ROW("DOWN", "DOWN"), BUTTON_ROW("LEFT", "LEFT"),
+    BUTTON_ROW("RIGHT", "RIGHT"), BUTTON_ROW("SELECT", "CREATE"), BUTTON_ROW("START", "OPTIONS"),
+    {"FREQ_QUICK_RETRY", "INSTANT RETRY", false, {"1", "0"}, {"ON", "OFF"},
+     "CREATE RESTARTS A SONG AT ONCE"},
+    {"FREQ_BATTLE", "ONLINE BATTLE", false, {"0", "1"}, {"OFF", "ON"},
+     "HOSTING, A SOLO SONG IS A SCORE BATTLE"},
     {"FREQ_SCALE", "SHARPNESS", true, {"2", "3", "4", "5", "6"}, {"2X", "3X", "4X", "5X", "6X"},
      "TIMES THE PS2 PIXELS, 5X FILLS A 4K TV"},
     {"FREQ_FPS", "FRAME RATE", true, {"60", "120"}, {"60", "120"},
@@ -320,7 +401,7 @@ constexpr int kHostSettingCount = sizeof(kHostSettings) / sizeof(kHostSettings[0
 
 int ValueCount(const HostSetting &setting) {
     int n = 0;
-    while (n < 7 && setting.apszValues[n] != nullptr) {
+    while (n < 18 && setting.apszValues[n] != nullptr) {
         ++n;
     }
     return n;
@@ -353,8 +434,12 @@ const char *const kSectionKeys[] = {
     "SOUND", "FREQ_SURROUND", "FREQ_SPATIAL", "FREQ_SPU_INTERP",
     "TIMING", "FREQ_AUDIO_OFFSET_MS", "FREQ_VIDEO_OFFSET_MS", "FREQ_INPUT_OFFSET_MS",
     "CONTROLLER", "FREQ_AUTOPAUSE", "FREQ_LIGHTBAR", "FREQ_TRIGGERS", "FREQ_RUMBLE_LEAD_MS",
+    "BUTTONS", "FREQ_MAP_PRESET", "FREQ_MAP_CROSS", "FREQ_MAP_CIRCLE", "FREQ_MAP_SQUARE",
+    "FREQ_MAP_TRIANGLE", "FREQ_MAP_L1", "FREQ_MAP_R1", "FREQ_MAP_L2", "FREQ_MAP_R2", "FREQ_MAP_L3",
+    "FREQ_MAP_R3", "FREQ_MAP_UP", "FREQ_MAP_DOWN", "FREQ_MAP_LEFT", "FREQ_MAP_RIGHT",
+    "FREQ_MAP_SELECT", "FREQ_MAP_START",
     "GAMEPLAY", "FREQ_UNLOCK_ALL", "FREQ_BONUS_SONGS", "FREQ_GHOST", "FREQ_WATCH", "FREQ_PRACTICE",
-    "FREQ_PRACTICE_SPEED",
+    "FREQ_PRACTICE_SPEED", "FREQ_QUICK_RETRY", "FREQ_BATTLE",
     "ACCESSIBILITY", "FREQ_NO_FAIL", "FREQ_TIMING_WINDOW", "FREQ_REDUCE_FLASH", "FREQ_GEM_PALETTE",
     "SYSTEM", "FREQ_FAST_BOOT", "FREQ_UPDATE", "FREQ_SEND_REPORT",
 };

@@ -39,6 +39,7 @@ add_executable(
   core/logs.cpp
   core/main.cpp
   core/progress.cpp
+  core/results.cpp
   core/settings.c
   core/vumicrocode.S
   gfx-null/gfx.cpp

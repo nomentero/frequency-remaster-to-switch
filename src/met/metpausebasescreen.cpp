@@ -12,7 +12,7 @@
 #include "rnd/text.h"
 #ifdef RESONANCE_HOST
 
-extern "C" int HostPracticeArmed(void); // host/audio/audio.cpp
+extern "C" int HostQuickRetry(void); // host/audio/audio.cpp
 #endif
 #ifndef RESONANCE_HOST
 #line 12
@@ -121,8 +121,7 @@ void MetPauseBaseScreen::OnExitFinished() {
                          MetText(kMetStrPauseConfirm, kQuitText),
                          this);
 #ifdef RESONANCE_HOST
-    } else if (mExitAction == kExitRestart && HostPracticeArmed() != 0) {
-        // A practice run restarts without the confirmation; it saves nothing to lose.
+    } else if (mExitAction == kExitRestart && HostQuickRetry() != 0) {
         QueueUnpause();
         Application::shared()->GetGameManager()->GetWorld()->PostRestart();
 #endif

@@ -13,16 +13,20 @@
 
 #ifdef RESONANCE_HOST
 #include "met/metloadgamescreen.h"
+#include "met/metsolostatsscreen.h"
 
 // host/core/progress.cpp: the kept best runs, and the achievements a won song can unlock.
 extern "C" int HostWatchBestRun(const char *pszLevel, int nDifficulty);
 extern "C" int HostReplayPending(void);
 extern "C" void HostResultsShown(void);
+extern "C" const char *HostBattleTitle(void); // host/net/netgame.cpp: an online battle's result
 
 namespace {
 
 // Square (the code MetCommandMap gives joypad button 4) watches the song's kept best run.
 constexpr int kCommandWatchBestRun = 8;
+// Circle swaps the statistics for the results breakdown.
+constexpr int kCommandBreakdown = 7;
 
 } // namespace
 #endif
@@ -179,6 +183,14 @@ void MetSoloWinScreen::EnterAndShow() {
 
     HxStr title = MetConfigText(kMetStrTSoloWin, kTitleConfigCode, kTitleKey);
     MetScreenTitleScreen::SetTitle(title);
+#ifdef RESONANCE_HOST
+    if (const char *pszBattle = HostBattleTitle()) {
+        MetScreenTitleScreen::SetTitle(HxStr(pszBattle));
+    }
+#endif
+#ifndef RESONANCE_HOST
+#line 141
+#endif
 
     PushNamedScreen(HxStr(kHelpScreen));
     PushNamedScreen(HxStr(kSoloStatsScreen));
@@ -200,6 +212,10 @@ void MetSoloWinScreen::HandleCommand(const MetScreenCommand *pCommand) {
         break;
 
 #ifdef RESONANCE_HOST
+    case kCommandBreakdown:
+        MetSoloStatsScreen::HostToggleBreakdown();
+        break;
+
     case kCommandWatchBestRun: {
         const GameParams *pParams = Application::shared()->GetGameManager()->GetParams();
         if (HostWatchBestRun(pParams->mLevelName.mStr, pParams->mDifficulty) == 0) {
