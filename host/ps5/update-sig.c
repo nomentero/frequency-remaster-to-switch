@@ -1,8 +1,10 @@
 // The updater's check of a release (ps5.c): an Ed25519 signature over the SHA-256 digest of its
-// eboot.bin, made with the private key the person who publishes releases keeps off GitHub, so a
-// release whose signature this public key does not accept is never installed. Signing:
+// eboot.bin (and of its files.txt, update-files.h), made with the private key the person who
+// publishes releases keeps off GitHub, so a release whose signature this public key does not accept
+// is never installed. Signing:
 //   openssl dgst -sha256 -binary eboot.bin > eboot.bin.sha256
-//   openssl pkeyutl -sign -inkey frequency-update.key -rawin -in eboot.bin.sha256 -out eboot.bin.sig
+//   openssl pkeyutl -sign -inkey frequency-update.key -rawin -in eboot.bin.sha256 -out
+//   eboot.bin.sig
 // Built with -DUPDATE_SIG_TEST it is a program: update-sig <file> <signature> prints VALID or
 // INVALID.
 #include <fcntl.h>
@@ -12,36 +14,59 @@
 #include <openssl/err.h>
 #include <openssl/evp.h>
 
+#include "update-files.h"
+
 static const unsigned char kUpdateKey[32] = {
     0x21, 0xaa, 0x6e, 0xd6, 0x25, 0xab, 0x60, 0xc6, 0xed, 0xde, 0x89, 0xcd, 0x3d, 0x9c, 0x3a, 0x4c,
     0xb0, 0x3f, 0xcc, 0x4d, 0xd9, 0xa8, 0x81, 0x9f, 0xc4, 0x94, 0x3b, 0x76, 0x9b, 0xe8, 0x4f, 0x57};
 
-// 1 when pSignature (nSignature bytes) is the release key's signature of the file at pszPath.
-int HostUpdateSignatureValid(const char *pszPath, const unsigned char *pSignature, size_t nSignature) {
+// The SHA-256 of the file at pszPath in abDigest (32 bytes) and as hexadecimal in pszDigest (65
+// bytes), with the bytes hashed in *pnHashed. 0 when the file cannot be read.
+static int
+FileDigest(const char *pszPath, unsigned char *abDigest, char *pszDigest, long *pnHashed) {
     // open() and pread(), as host/core/logs.cpp reads a file: the game's fopen() and read() go
     // through its own file layer (host/io/stdio.cpp, src/os/filelog.cpp).
-    const int nFile = nSignature == 64 ? open(pszPath, O_RDONLY | O_CLOEXEC) : -1;
+    const int nFile = open(pszPath, O_RDONLY | O_CLOEXEC);
+    snprintf(pszDigest, 65, "none");
+    *pnHashed = 0;
     if (nFile < 0) {
         return 0;
     }
-    unsigned char abDigest[EVP_MAX_MD_SIZE];
     unsigned int nDigest = 0;
-    static unsigned char s_abChunk[1 << 16]; // only the updater's thread checks a release
+    static unsigned char s_abChunk[1 << 16]; // only the updater's thread hashes files
     EVP_MD_CTX *pHash = EVP_MD_CTX_new();
     int bOk = pHash != NULL && EVP_DigestInit_ex(pHash, EVP_sha256(), NULL) == 1;
-    long nHashed = 0;
     ssize_t nRead = 0;
-    while (bOk && (nRead = pread(nFile, s_abChunk, sizeof(s_abChunk), nHashed)) > 0) {
+    while (bOk && (nRead = pread(nFile, s_abChunk, sizeof(s_abChunk), *pnHashed)) > 0) {
         bOk = EVP_DigestUpdate(pHash, s_abChunk, (size_t)nRead) == 1;
-        nHashed += nRead;
+        *pnHashed += nRead;
     }
-    bOk = bOk && nRead == 0 && EVP_DigestFinal_ex(pHash, abDigest, &nDigest) == 1;
+    bOk = bOk && nRead == 0 && EVP_DigestFinal_ex(pHash, abDigest, &nDigest) == 1 && nDigest == 32;
     EVP_MD_CTX_free(pHash);
     close(nFile);
-    char szDigest[2 * 32 + 1] = "none";
-    for (unsigned int i = 0; bOk && i < nDigest && i < 32; ++i) {
-        snprintf(szDigest + 2 * i, 3, "%02x", abDigest[i]);
+    for (unsigned int i = 0; bOk && i < 32; ++i) {
+        snprintf(pszDigest + 2 * i, 3, "%02x", abDigest[i]);
     }
+    return bOk;
+}
+
+int HostFileSha256(const char *pszPath, char *pszDigest, long *pnSize) {
+    unsigned char abDigest[32];
+    return FileDigest(pszPath, abDigest, pszDigest, pnSize);
+}
+
+// 1 when pSignature (nSignature bytes) is the release key's signature of the file at pszPath.
+int HostUpdateSignatureValid(const char *pszPath,
+                             const unsigned char *pSignature,
+                             size_t nSignature) {
+    if (nSignature != 64) {
+        return 0;
+    }
+    unsigned char abDigest[32];
+    const size_t nDigest = sizeof(abDigest);
+    char szDigest[2 * 32 + 1];
+    long nHashed = 0;
+    const int bOk = FileDigest(pszPath, abDigest, szDigest, &nHashed);
     EVP_PKEY *pKey = bOk ? EVP_PKEY_new_raw_public_key(EVP_PKEY_ED25519, NULL, kUpdateKey, 32) : NULL;
     EVP_MD_CTX *pVerify = pKey != NULL ? EVP_MD_CTX_new() : NULL;
     const int bInit = pVerify != NULL && EVP_DigestVerifyInit(pVerify, NULL, NULL, NULL, pKey) == 1;

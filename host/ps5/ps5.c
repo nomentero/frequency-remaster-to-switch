@@ -769,7 +769,9 @@ int __wrap_fcntl(int nFd, int nCommand, ...) {
 // release. When its tag is not this build's (FREQ_VERSION, the commit it was built from), the
 // release's eboot.bin is downloaded into the title folder in this one's place, as Perfect Eye's
 // port/src/update.c does on the PS5, and a notification says so: the new build runs from the next
-// start. FREQ_UPDATE_TOKEN is a read-only token for the repo while it is private; FREQ_UPDATE=0
+// start. The release's other title files (the icon, the modules, update-files.h) are compared with
+// the title folder's at every check, even when the eboot is current, and the changed ones are
+// replaced. FREQ_UPDATE_TOKEN is a read-only token for the repo while it is private; FREQ_UPDATE=0
 // turns the check off.
 #include <curl/curl.h>
 
@@ -968,6 +970,148 @@ static long AssetUrl(const char *pszRelease, const char *pszName, char *pszOut, 
 // host/ps5/update-sig.c: 1 when the release key signed the file.
 int HostUpdateSignatureValid(const char *pszPath, const unsigned char *pSignature, size_t nSignature);
 
+#include "update-files.h"
+
+// Copy the file pszFrom (at most 4 MiB) to pszTo. 0 on success.
+static int CopySmallFile(const char *pszFrom, const char *pszTo) {
+    static char s_abData[4 << 20];
+    const int nIn = open(pszFrom, O_RDONLY | O_CLOEXEC);
+    const ssize_t nSize = nIn >= 0 ? read(nIn, s_abData, sizeof(s_abData)) : -1;
+    if (nIn >= 0) {
+        close(nIn);
+    }
+    const int nOut = nSize > 0 ? open(pszTo, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644) : -1;
+    const int bOk = nOut >= 0 && write(nOut, s_abData, (size_t)nSize) == nSize;
+    if (nOut >= 0) {
+        close(nOut);
+    }
+    return bOk ? 0 : -1;
+}
+
+// Replace each title file files.txt (pszList) lists whose digest differs from the title folder's
+// copy: the release asset is downloaded beside it, checked against the list's digest and size, and
+// renamed over it. A new icon0.png is also copied to the home screen's copy, which the console
+// otherwise refreshes only when the title is registered. Returns how many files were replaced (the
+// icon counted in *pbIcon), or -1 when the list is refused.
+static int ReplaceChangedFiles(const char *pszRelease, const char *pszList, int *pbIcon) {
+    static TitleFile s_files[TITLE_FILES_MAX];
+    const int nFiles = HostParseTitleFiles(pszList, s_files, TITLE_FILES_MAX);
+    if (nFiles < 0) {
+        fprintf(stderr,
+                "PS5: update: files.txt refused (a bad line or a path outside the title files)\n");
+        return -1;
+    }
+    int nReplaced = 0;
+    for (int i = 0; i < nFiles; ++i) {
+        const TitleFile *pFile = &s_files[i];
+        char szPath[256], szNew[272], szDigest[65], szName[160], szAsset[512];
+        long nSize = 0;
+        snprintf(szPath, sizeof(szPath), TITLE_DIR "/%s", pFile->szPath);
+        if (HostFileSha256(szPath, szDigest, &nSize) && strcmp(szDigest, pFile->szDigest) == 0) {
+            continue;
+        }
+        HostTitleAssetName(pFile->szPath, szName, sizeof(szName));
+        if (AssetUrl(pszRelease, szName, szAsset, sizeof(szAsset)) != pFile->nSize ||
+            strstr(szAsset, "/releases/assets/") == NULL) {
+            fprintf(stderr,
+                    "PS5: update: %s: no asset %s of %ld bytes\n",
+                    pFile->szPath,
+                    szName,
+                    pFile->nSize);
+            continue;
+        }
+        char szFolder[256];
+        snprintf(szFolder, sizeof(szFolder), "%s", szPath);
+        *strrchr(szFolder, '/') = '\0';
+        mkdir(szFolder, 0777);
+        snprintf(szNew, sizeof(szNew), "%s.new", szPath);
+        FILE *pNew = fopen(szNew, "wb");
+        int nFetched = -1;
+        for (int nTry = 0; pNew != NULL && nFetched != 0 && nTry < 3; ++nTry) {
+            nFetched = Fetch(szAsset, "application/octet-stream", NULL, pNew);
+        }
+        if (pNew != NULL) {
+            fflush(pNew);
+            fsync(fileno(pNew));
+            fclose(pNew);
+        }
+        const int bMatches = nFetched == 0 && HostFileSha256(szNew, szDigest, &nSize) &&
+                             strcmp(szDigest, pFile->szDigest) == 0 && nSize == pFile->nSize;
+        if (!bMatches || chmod(szNew, 0777) != 0 || rename(szNew, szPath) != 0) {
+            fprintf(stderr,
+                    "PS5: update: %s not replaced (%s)\n",
+                    pFile->szPath,
+                    nFetched != 0 ? "download failed" :
+                    bMatches      ? strerror(errno) :
+                                    "digest differs");
+            unlink(szNew);
+            continue;
+        }
+        fprintf(stderr,
+                "PS5: update: replaced %s (%ld bytes, sha256 %.12s...)\n",
+                pFile->szPath,
+                nSize,
+                szDigest);
+        ++nReplaced;
+        if (strcmp(pFile->szPath, "sce_sys/icon0.png") == 0) {
+            *pbIcon = 1;
+            const int bCopied = CopySmallFile(szPath, "/user/appmeta/PPSA64010/icon0.png") == 0;
+            fprintf(stderr,
+                    "PS5: update: home screen icon %s\n",
+                    bCopied ? "replaced" : strerror(errno));
+        }
+    }
+    return nReplaced;
+}
+
+// The release's title files (update-files.h), whatever its tag: files.txt and its signature, then
+// each file that changed. A release with no list, or a list the release key did not sign, changes
+// nothing.
+static void SyncTitleFiles(const char *pszRelease, const char *pszTag) {
+    char szList[512], szSignature[512];
+    AssetUrl(pszRelease, "files.txt", szList, sizeof(szList));
+    AssetUrl(pszRelease, "files.txt.sig", szSignature, sizeof(szSignature));
+    if (strstr(szList, "/releases/assets/") == NULL ||
+        strstr(szSignature, "/releases/assets/") == NULL) {
+        fprintf(stderr, "PS5: update: release %s lists no title files\n", pszTag);
+        return;
+    }
+    Buffer list = {NULL, 0}, signature = {NULL, 0};
+    const char *pszListPath = TITLE_DIR "/files.txt.new";
+    int nReplaced = -1;
+    int bIcon = 0;
+    if (Fetch(szSignature, "application/octet-stream", &signature, NULL) == 0 &&
+        signature.nSize == 64 && Fetch(szList, "application/octet-stream", &list, NULL) == 0 &&
+        list.pData != NULL) {
+        const int nFile = open(pszListPath, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+        const int bWritten =
+            nFile >= 0 && write(nFile, list.pData, list.nSize) == (ssize_t)list.nSize;
+        if (nFile >= 0) {
+            close(nFile);
+        }
+        if (bWritten &&
+            HostUpdateSignatureValid(pszListPath, (const unsigned char *)signature.pData, 64)) {
+            nReplaced = ReplaceChangedFiles(pszRelease, list.pData, &bIcon);
+        } else {
+            fprintf(
+                stderr, "PS5: update: files.txt of %s is not signed by the release key\n", pszTag);
+        }
+    }
+    unlink(pszListPath);
+    free(list.pData);
+    free(signature.pData);
+    fprintf(stderr, "PS5: update: title files of %s: %d replaced\n", pszTag, nReplaced);
+    if (nReplaced > 0) {
+        char szMessage[160];
+        snprintf(szMessage,
+                 sizeof(szMessage),
+                 "Frequency updated %d of its files%s.",
+                 nReplaced,
+                 bIcon ? ", the icon too" : "");
+        Notify(szMessage);
+    }
+}
+
 static void *RunUpdater(void *pUnused) {
     (void)pUnused;
     // A build that does not know its commit would take every release for an update, every start.
@@ -988,6 +1132,7 @@ static void *RunUpdater(void *pUnused) {
         free(release.pData);
         return NULL;
     }
+    SyncTitleFiles(release.pData, szTag);
     // The release's tag ends with the commit it was built from (v1.0-abc1234, or abc1234).
     const size_t nTag = strlen(szTag), nVersion = strlen(FREQ_VERSION);
     if (nTag >= nVersion && strcmp(szTag + nTag - nVersion, FREQ_VERSION) == 0) {
