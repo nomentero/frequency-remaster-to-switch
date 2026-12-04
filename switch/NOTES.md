@@ -13,6 +13,10 @@
 constant, and data permissions, runs it on a stack below 4 GiB, and lends it a print function. The
 program does not have a C library, a heap, threads, or thread local storage.
 
+The loader then gave the program a heap after its image and read functions for
+`sdmc:/switch/frequency/disc.iso` or `disc.bin`. The tester reported that the whole test passed
+(heap check and `SCUS_971.25` found). The heap size shown on screen is not recorded.
+
 ## Compile probe
 
 `probe.sh` compiled 683 of 726 sources with devkitA64. The probe does not link, and it omits the
