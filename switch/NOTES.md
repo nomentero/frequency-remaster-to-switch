@@ -21,16 +21,20 @@ The tester also reported that the C and C++ libraries and the thread test (`std:
 condition variables, and thread local storage) passed. `loader/runtime.c` forwards the libsysbase
 hooks to `loader/threads.c`. Detached threads are not supported yet.
 
-## Compile probe
+## Compile and link probe
 
-`probe.sh` compiled 683 of 726 sources with devkitA64. The probe does not link, and it omits the
-include paths of several libraries.
+`probe.sh` compiles 679 of 715 sources with devkitA64, then links them. The link lacks 223 symbols.
+The probe leaves out the include paths of several libraries. By symbol name, the groups are these:
+
+- The embedded Python 2.0 interpreter, from `3rdparty/Python-2.0`.
+- The movie player, from `sce/ee/sample`.
+- Graphics, audio, and other `Host*` services of `host/`.
+- Sony library routines (`sce*`), which the Linux build resolves with `host/stubs`.
+- The 36 sources that fail to compile.
 
 ## Open work
 
-1. Give the loaded program a C library and C++ runtime, with the system services of libnx provided
-   by the loader.
-2. Place the heap and the thread stacks of the game below 4 GiB.
-3. Resolve the remaining compile failures (POSIX calls, MIPS inline assembly, missing libraries).
-4. Replace the platform layer (graphics, audio, controllers, and files).
-5. Measure the speed on the console.
+1. Add the missing sources and include paths to the probe, and fix the compile failures.
+2. Create the game threads without detached thread support, and with the stacks of `host/kernel`.
+3. Replace the platform layer (graphics, audio, controllers, and files).
+4. Measure the speed on the console.
