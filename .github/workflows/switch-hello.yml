@@ -30,10 +30,10 @@ jobs:
           aarch64-none-elf-gcc -march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE \
             -O2 -Wall -D__SWITCH__ -I"$libnx/include" -Wa,-Iout "$source/main.c" "$source/glue.S" \
             -specs="$libnx/switch.specs" -L"$libnx/lib" -lnx -o out/loader.elf
-          nacptool --create 'Frequency lanzador' 'nomentero' '0.1' out/loader.nacp
-          elf2nro out/loader.elf out/frequency-lanzador.nro --nacp=out/loader.nacp
+          nacptool --create 'Frequency disco' 'nomentero' '0.1' out/loader.nacp
+          elf2nro out/loader.elf out/frequency-disco.nro --nacp=out/loader.nacp
       - uses: 'actions/upload-artifact@v4'
         with:
           if-no-files-found: 'error'
-          name: 'frequency-lanzador'
-          path: 'out/frequency-lanzador.nro'
+          name: 'frequency-disco'
+          path: 'out/frequency-disco.nro'

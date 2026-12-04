@@ -7,23 +7,72 @@ extern char dataStart[];
 extern char imageEnd[];
 
 static char stack[0x10000] __attribute__((aligned(16)));
-static const char kText[] = "texto constante";
-static const char *volatile textPointer = kText;
-static volatile long initialised = 1234;
-static volatile long zeroed[1024];
+static const char kSerial[] = "SCUS_971.25";
+
+enum { kSerialLength = sizeof(kSerial) - 1, kChunk = 0x100000, kSearchLimit = 64 };
+
+static int heapWorks(const struct HostApi *host) {
+    volatile unsigned char *heap = host->heap;
+    for (size_t offset = 0; offset < host->heapSize; offset += 0x1000) {
+        heap[offset] = (unsigned char)(offset >> 12);
+    }
+    for (size_t offset = 0; offset < host->heapSize; offset += 0x1000) {
+        if (heap[offset] != (unsigned char)(offset >> 12)) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static int includesSerial(const unsigned char *bytes, size_t size) {
+    for (size_t start = 0; start + kSerialLength <= size; start++) {
+        size_t matched = 0;
+        while (matched < kSerialLength && bytes[start + matched] == (unsigned char)kSerial[matched]) {
+            matched++;
+        }
+        if (matched == kSerialLength) {
+            return 1;
+        }
+    }
+    return 0;
+}
 
 static int payloadMain(const struct HostApi *host) {
-    volatile int local = 0;
+    host->report("memoria baja MB", (long)(host->heapSize >> 20));
+    if (!heapWorks(host)) {
+        host->report("memoria: MAL", 0);
+        return 0;
+    }
+    host->report("memoria: BIEN", 1);
 
-    host->report("codigo en", (long)(uintptr_t)&payloadMain);
-    host->report("datos en ", (long)(uintptr_t)&initialised);
-    host->report("pila en  ", (long)(uintptr_t)&local);
-    host->report(textPointer, textPointer == kText);
-    host->report("valor 1234", initialised);
-    host->report("valor 0   ", zeroed[1023]);
+    if (!host->openDisc()) {
+        host->report("disco: no encontrado", 0);
+        return 0;
+    }
 
-    zeroed[1023] = initialised + 1;
-    return zeroed[1023] == 1235;
+    // The tail of each chunk moves to the front, for a serial that straddles two reads.
+    unsigned char *buffer = host->heap;
+    size_t carried = 0;
+    int found = 0;
+    long total = 0;
+    for (int chunk = 0; chunk < kSearchLimit && !found; chunk++) {
+        size_t count = host->readDisc(buffer + carried, kChunk);
+        if (count == 0) {
+            break;
+        }
+        total += (long)count;
+        size_t available = carried + count;
+        found = includesSerial(buffer, available);
+        carried = available < kSerialLength - 1 ? available : kSerialLength - 1;
+        for (size_t index = 0; index < carried; index++) {
+            buffer[index] = buffer[available - carried + index];
+        }
+    }
+    host->closeDisc();
+
+    host->report("leido KB", total >> 10);
+    host->report(found ? "es FreQuency USA: SI" : "es FreQuency USA: NO", found);
+    return found;
 }
 
 __attribute__((section(".header"), used)) static const struct PayloadHeader header = {

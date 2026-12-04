@@ -11,10 +11,34 @@ extern const u8 payloadEnd[];
 int callOnStack(int (*entry)(const struct HostApi *), const struct HostApi *host, void *stackTop);
 
 static const u64 kBase = 0x10000000ULL;
+static const char *const kDiscPaths[] = {
+    "sdmc:/switch/frequency/disc.iso",
+    "sdmc:/switch/frequency/disc.bin",
+};
+
+static FILE *disc = NULL;
 
 static void report(const char *text, long value) {
-    printf("  %s: %lx (%ld)\n", text, value, value);
+    printf("  %s (%ld)\n", text, value);
     consoleUpdate(NULL);
+}
+
+static int openDisc(void) {
+    for (size_t index = 0; index < 2 && disc == NULL; index++) {
+        disc = fopen(kDiscPaths[index], "rb");
+    }
+    return disc != NULL;
+}
+
+static size_t readDisc(void *buffer, size_t size) {
+    return disc == NULL ? 0 : fread(buffer, 1, size, disc);
+}
+
+static void closeDisc(void) {
+    if (disc != NULL) {
+        fclose(disc);
+        disc = NULL;
+    }
 }
 
 static void step(const char *label, Result result) {
@@ -23,22 +47,30 @@ static void step(const char *label, Result result) {
 }
 
 static void load(void) {
-    const struct PayloadHeader *image = (const struct PayloadHeader *)payloadStart;
-    u64 readOnly = (u64)image->readOnlyStart;
-    u64 data = (u64)image->dataStart;
-    u64 end = (u64)image->end;
-    size_t size = end - kBase;
+    struct PayloadHeader header = *(const struct PayloadHeader *)payloadStart;
+    u64 readOnly = (u64)header.readOnlyStart;
+    u64 data = (u64)header.dataStart;
+    u64 end = (u64)header.end;
+    size_t imageSize = end - kBase;
 
-    u8 *source = memalign(0x1000, size);
+    // The heap follows the image, in one block with the writable data.
+    size_t heapSize = (size_t)512 << 20;
+    u8 *source = NULL;
+    while (heapSize >= (size_t)32 << 20) {
+        source = memalign(0x1000, imageSize + heapSize);
+        if (source != NULL) {
+            break;
+        }
+        heapSize /= 2;
+    }
     if (source == NULL) {
         printf("sin memoria\n");
         return;
     }
+    size_t size = imageSize + heapSize;
     memset(source, 0, size);
     memcpy(source, payloadStart, payloadEnd - payloadStart);
-    // The header stays readable here: the copy below is inaccessible once mapped.
-    struct PayloadHeader header = *image;
-    armDCacheFlush(source, size);
+    armDCacheFlush(source, imageSize);
 
     Handle process = envGetOwnProcessHandle();
     Result result = svcMapProcessCodeMemory(process, kBase, (u64)source, size);
@@ -48,25 +80,23 @@ static void load(void) {
         return;
     }
 
+    u64 mappedEnd = kBase + size;
     Result code = svcSetProcessMemoryPermission(process, kBase, readOnly - kBase, Perm_Rx);
     Result constants = svcSetProcessMemoryPermission(process, readOnly, data - readOnly, Perm_R);
-    Result writable = svcSetProcessMemoryPermission(process, data, end - data, Perm_Rw);
-    step("permiso codigo", code);
-    step("permiso constantes", constants);
-    step("permiso datos", writable);
+    Result writable = svcSetProcessMemoryPermission(process, data, mappedEnd - data, Perm_Rw);
+    step("permisos", code | constants | writable);
 
     if (R_SUCCEEDED(code) && R_SUCCEEDED(constants) && R_SUCCEEDED(writable)) {
         armICacheInvalidate((void *)kBase, readOnly - kBase);
-        printf("arrancando...\n");
-        consoleUpdate(NULL);
-        struct HostApi host = {report};
+        struct HostApi host = {report, openDisc, readDisc, closeDisc, (unsigned char *)end,
+                               heapSize};
         int passed = callOnStack(header.entry, &host, header.stackTop);
-        printf("lanzador: %s\n", passed ? "BIEN" : "MAL");
+        printf("resultado: %s\n", passed ? "BIEN" : "INCOMPLETO");
     }
 
     // Each permission range is a separate block to the kernel, and is unmapped on its own.
     Result unmapData =
-        svcUnmapProcessCodeMemory(process, data, (u64)source + (data - kBase), end - data);
+        svcUnmapProcessCodeMemory(process, data, (u64)source + (data - kBase), mappedEnd - data);
     Result unmapConstants = svcUnmapProcessCodeMemory(
         process, readOnly, (u64)source + (readOnly - kBase), data - readOnly);
     Result unmapCode =
@@ -84,7 +114,8 @@ int main(void) {
     PadState pad;
     padInitializeDefault(&pad);
 
-    printf("Prueba del lanzador.\n\n");
+    printf("Prueba de memoria y disco.\n\n");
+    consoleUpdate(NULL);
     if (envGetOwnProcessHandle() != INVALID_HANDLE && envIsSyscallHinted(0x73) &&
         envIsSyscallHinted(0x77) && envIsSyscallHinted(0x78)) {
         load();
