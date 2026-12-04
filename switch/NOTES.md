@@ -17,6 +17,10 @@ The loader then gave the program a heap after its image and read functions for
 `sdmc:/switch/frequency/disc.iso` or `disc.bin`. The tester reported that the whole test passed
 (heap check and `SCUS_971.25` found). The heap size shown on screen is not recorded.
 
+The tester also reported that the C and C++ libraries and the thread test (`std::thread`, mutexes,
+condition variables, and thread local storage) passed. `loader/runtime.c` forwards the libsysbase
+hooks to `loader/threads.c`. Detached threads are not supported yet.
+
 ## Compile probe
 
 `probe.sh` compiled 683 of 726 sources with devkitA64. The probe does not link, and it omits the
