@@ -8,7 +8,7 @@ permissions:
   contents: 'read'
 jobs:
   build:
-    name: 'Build lowexec.nro'
+    name: 'Build loader.nro'
     runs-on: 'ubuntu-latest'
     container: 'devkitpro/devkita64:latest'
     steps:
@@ -19,14 +19,21 @@ jobs:
         run: |
           export PATH="/opt/devkitpro/devkitA64/bin:/opt/devkitpro/tools/bin:$PATH"
           libnx=/opt/devkitpro/libnx
+          source=switch/loader
           mkdir -p out
+          aarch64-none-elf-gcc -march=armv8-a -O2 -Wall -ffreestanding -fno-pie -no-pie -static \
+            -nostdlib -fno-stack-protector -fno-asynchronous-unwind-tables \
+            -fno-tree-loop-distribute-patterns -Wl,--build-id=none -T "$source/payload.ld" \
+            "$source/payload.c" -o out/payload.elf
+          aarch64-none-elf-readelf -S -W out/payload.elf
+          aarch64-none-elf-objcopy -O binary out/payload.elf out/payload.bin
           aarch64-none-elf-gcc -march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE \
-            -O2 -Wall -D__SWITCH__ -I"$libnx/include" switch/lowexec/main.c \
-            -specs="$libnx/switch.specs" -L"$libnx/lib" -lnx -o out/lowexec.elf
-          nacptool --create 'Frequency ejecutar' 'nomentero' '0.1' out/lowexec.nacp
-          elf2nro out/lowexec.elf out/frequency-ejecutar.nro --nacp=out/lowexec.nacp
+            -O2 -Wall -D__SWITCH__ -I"$libnx/include" -Wa,-Iout "$source/main.c" "$source/glue.S" \
+            -specs="$libnx/switch.specs" -L"$libnx/lib" -lnx -o out/loader.elf
+          nacptool --create 'Frequency lanzador' 'nomentero' '0.1' out/loader.nacp
+          elf2nro out/loader.elf out/frequency-lanzador.nro --nacp=out/loader.nacp
       - uses: 'actions/upload-artifact@v4'
         with:
           if-no-files-found: 'error'
-          name: 'frequency-ejecutar'
-          path: 'out/frequency-ejecutar.nro'
+          name: 'frequency-lanzador'
+          path: 'out/frequency-lanzador.nro'
