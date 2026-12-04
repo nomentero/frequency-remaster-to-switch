@@ -11,6 +11,8 @@ extern void (*initArrayEnd[])(void);
 extern char *fake_heap_start;
 extern char *fake_heap_end;
 int payloadTest(const struct HostApi *host);
+int threadTest(const struct HostApi *host);
+int startRuntime(const struct HostApi *host);
 
 static char stack[0x10000] __attribute__((aligned(16)));
 static const char kSerial[] = "SCUS_971.25";
@@ -59,12 +61,21 @@ static int payloadMain(const struct HostApi *host) {
     }
     host->report("memoria: BIEN", 1);
 
+    if (!startRuntime(host)) {
+        host->report("arranque: MAL", 0);
+        return 0;
+    }
     startLibraries(host);
     if (!payloadTest(host)) {
         host->report("librerias C y C++: MAL", 0);
         return 0;
     }
     host->report("librerias C y C++: BIEN", 1);
+    if (!threadTest(host)) {
+        host->report("varias tareas: MAL", 0);
+        return 0;
+    }
+    host->report("varias tareas: BIEN", 1);
 
     if (!host->openDisc()) {
         host->report("disco: no encontrado", 0);

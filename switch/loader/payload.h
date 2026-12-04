@@ -1,6 +1,7 @@
 #pragma once
 
 #include <stddef.h>
+#include <stdint.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -16,7 +17,31 @@ struct HostApi {
     void (*closeDisc)(void);
     unsigned char *heap;
     size_t heapSize;
+
+    void (*lock)(uint32_t *lock);
+    int (*tryLock)(uint32_t *lock);
+    void (*unlock)(uint32_t *lock);
+    void (*lockRecursive)(void *lock);
+    int (*tryLockRecursive)(void *lock);
+    void (*unlockRecursive)(void *lock);
+    /** Returns non-zero on a timeout. */
+    int (*wait)(uint32_t *condition, uint32_t *lock, uint64_t timeoutNanoseconds);
+    /** A count of -1 wakes every waiter. */
+    void (*wake)(uint32_t *condition, int count);
+    /** Runs entry on a new thread with the stack ending at stackTop. */
+    void *(*startThread)(void *(*entry)(void *), void *argument, void *stackTop);
+    void (*joinThread)(void *thread);
+    void (*exitThread)(void);
+    int (*createKey)(uint32_t *key, void (*destructor)(void *));
+    void (*setKey)(uint32_t key, void *value);
+    void *(*getKey)(uint32_t key);
+    void (*deleteKey)(uint32_t key);
+    void (*sleep)(uint64_t nanoseconds);
+    uint64_t (*nanoseconds)(void);
 };
+
+/** Adds the lock and thread services, on the loader side. */
+void addThreadServices(struct HostApi *host);
 
 /** First bytes of the program image. Every address is absolute and page aligned, except entry. */
 struct PayloadHeader {

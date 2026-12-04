@@ -14,6 +14,11 @@ SECTIONS {
         KEEP(*(.init_array))
         initArrayEnd = .;
     }
+    .tdata : ALIGN(64) { *(.tdata .tdata.*) }
+    .tbss : { *(.tbss .tbss.*) *(.tcommon) }
+    tlsImage = ADDR(.tdata);
+    tlsImageSize = SIZEOF(.tdata);
+    tlsSize = ADDR(.tbss) + SIZEOF(.tbss) - ADDR(.tdata);
     .data : { *(.data .data.*) *(.got*) }
     .bss : { *(.bss .bss.*) *(COMMON) }
     . = ALIGN(0x1000);

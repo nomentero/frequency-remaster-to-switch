@@ -8,7 +8,7 @@
 
 extern const u8 payloadStart[];
 extern const u8 payloadEnd[];
-int callOnStack(int (*entry)(const struct HostApi *), const struct HostApi *host, void *stackTop);
+int callOnStack(void *entry, void *argument, void *stackTop);
 
 static const u64 kBase = 0x10000000ULL;
 static const char *const kDiscPaths[] = {
@@ -90,7 +90,8 @@ static void load(void) {
         armICacheInvalidate((void *)kBase, readOnly - kBase);
         struct HostApi host = {report, openDisc, readDisc, closeDisc, (unsigned char *)end,
                                heapSize};
-        int passed = callOnStack(header.entry, &host, header.stackTop);
+        addThreadServices(&host);
+        int passed = callOnStack((void *)header.entry, &host, header.stackTop);
         printf("resultado: %s\n", passed ? "BIEN" : "INCOMPLETO");
     }
 
