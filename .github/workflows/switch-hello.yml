@@ -8,7 +8,7 @@ permissions:
   contents: 'read'
 jobs:
   build:
-    name: 'Build hello.nro'
+    name: 'Build memory.nro'
     runs-on: 'ubuntu-latest'
     container: 'devkitpro/devkita64:latest'
     steps:
@@ -21,12 +21,12 @@ jobs:
           libnx=/opt/devkitpro/libnx
           mkdir -p out
           aarch64-none-elf-gcc -march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE \
-            -O2 -Wall -D__SWITCH__ -I"$libnx/include" switch/hello/main.c \
-            -specs="$libnx/switch.specs" -L"$libnx/lib" -lnx -o out/hello.elf
-          nacptool --create 'Frequency prueba' 'nomentero' '0.1' out/hello.nacp
-          elf2nro out/hello.elf out/frequency-prueba.nro --nacp=out/hello.nacp
+            -O2 -Wall -D__SWITCH__ -I"$libnx/include" switch/memory/main.c \
+            -specs="$libnx/switch.specs" -L"$libnx/lib" -lnx -o out/memory.elf
+          nacptool --create 'Frequency memoria' 'nomentero' '0.1' out/memory.nacp
+          elf2nro out/memory.elf out/frequency-memoria.nro --nacp=out/memory.nacp
       - uses: 'actions/upload-artifact@v4'
         with:
           if-no-files-found: 'error'
-          name: 'frequency-prueba'
-          path: 'out/frequency-prueba.nro'
+          name: 'frequency-memoria'
+          path: 'out/frequency-memoria.nro'
