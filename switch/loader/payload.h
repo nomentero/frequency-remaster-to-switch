@@ -2,6 +2,10 @@
 
 #include <stddef.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 /** Services and memory the loader lends to the program below 4 GiB. */
 struct HostApi {
     void (*report)(const char *text, long value);
@@ -22,3 +26,7 @@ struct PayloadHeader {
     char *end;
     char *stackTop;
 };
+
+#ifdef __cplusplus
+}
+#endif

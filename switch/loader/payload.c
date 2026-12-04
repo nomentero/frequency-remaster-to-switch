@@ -1,10 +1,16 @@
 #include <stdint.h>
+#include <stdlib.h>
 
 #include "payload.h"
 
 extern char rodataStart[];
 extern char dataStart[];
 extern char imageEnd[];
+extern void (*initArrayStart[])(void);
+extern void (*initArrayEnd[])(void);
+extern char *fake_heap_start;
+extern char *fake_heap_end;
+int payloadTest(const struct HostApi *host);
 
 static char stack[0x10000] __attribute__((aligned(16)));
 static const char kSerial[] = "SCUS_971.25";
@@ -37,6 +43,14 @@ static int includesSerial(const unsigned char *bytes, size_t size) {
     return 0;
 }
 
+static void startLibraries(const struct HostApi *host) {
+    fake_heap_start = (char *)host->heap;
+    fake_heap_end = (char *)host->heap + host->heapSize;
+    for (void (**constructor)(void) = initArrayStart; constructor < initArrayEnd; constructor++) {
+        (*constructor)();
+    }
+}
+
 static int payloadMain(const struct HostApi *host) {
     host->report("memoria baja MB", (long)(host->heapSize >> 20));
     if (!heapWorks(host)) {
@@ -45,13 +59,24 @@ static int payloadMain(const struct HostApi *host) {
     }
     host->report("memoria: BIEN", 1);
 
+    startLibraries(host);
+    if (!payloadTest(host)) {
+        host->report("librerias C y C++: MAL", 0);
+        return 0;
+    }
+    host->report("librerias C y C++: BIEN", 1);
+
     if (!host->openDisc()) {
         host->report("disco: no encontrado", 0);
         return 0;
     }
 
     // The tail of each chunk moves to the front, for a serial that straddles two reads.
-    unsigned char *buffer = host->heap;
+    unsigned char *buffer = malloc(kChunk + kSerialLength);
+    if (buffer == NULL) {
+        host->closeDisc();
+        return 0;
+    }
     size_t carried = 0;
     int found = 0;
     long total = 0;
@@ -69,6 +94,7 @@ static int payloadMain(const struct HostApi *host) {
         }
     }
     host->closeDisc();
+    free(buffer);
 
     host->report("leido KB", total >> 10);
     host->report(found ? "es FreQuency USA: SI" : "es FreQuency USA: NO", found);

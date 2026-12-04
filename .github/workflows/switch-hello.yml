@@ -21,19 +21,23 @@ jobs:
           libnx=/opt/devkitpro/libnx
           source=switch/loader
           mkdir -p out
-          aarch64-none-elf-gcc -march=armv8-a -O2 -Wall -ffreestanding -fno-pie -no-pie -static \
-            -nostdlib -fno-stack-protector -fno-asynchronous-unwind-tables \
-            -fno-tree-loop-distribute-patterns -Wl,--build-id=none -T "$source/payload.ld" \
-            "$source/payload.c" -o out/payload.elf
+          common='-march=armv8-a -mtp=soft -O2 -Wall -fno-pie -ffunction-sections'
+          aarch64-none-elf-gcc $common -c "$source/payload.c" -o out/payload.o
+          aarch64-none-elf-g++ $common -std=c++23 -I"$source" -c switch/runtime/test.cpp \
+            -o out/test.o
+          aarch64-none-elf-g++ -march=armv8-a -mtp=soft -no-pie -static -nostdlib \
+            -Wl,--gc-sections -Wl,--build-id=none -T "$source/payload.ld" \
+            out/payload.o out/test.o -Wl,--start-group -lstdc++ -lc -lm -lgcc -lsysbase \
+            -Wl,--end-group -o out/payload.elf
           aarch64-none-elf-readelf -S -W out/payload.elf
           aarch64-none-elf-objcopy -O binary out/payload.elf out/payload.bin
           aarch64-none-elf-gcc -march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE \
             -O2 -Wall -D__SWITCH__ -I"$libnx/include" -Wa,-Iout "$source/main.c" "$source/glue.S" \
             -specs="$libnx/switch.specs" -L"$libnx/lib" -lnx -o out/loader.elf
-          nacptool --create 'Frequency disco' 'nomentero' '0.1' out/loader.nacp
-          elf2nro out/loader.elf out/frequency-disco.nro --nacp=out/loader.nacp
+          nacptool --create 'Frequency librerias' 'nomentero' '0.1' out/loader.nacp
+          elf2nro out/loader.elf out/frequency-librerias.nro --nacp=out/loader.nacp
       - uses: 'actions/upload-artifact@v4'
         with:
           if-no-files-found: 'error'
-          name: 'frequency-disco'
-          path: 'out/frequency-disco.nro'
+          name: 'frequency-librerias'
+          path: 'out/frequency-librerias.nro'
