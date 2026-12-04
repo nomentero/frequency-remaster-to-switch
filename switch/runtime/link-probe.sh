@@ -17,3 +17,10 @@ if [ -f out/test.elf ]; then
     aarch64-none-elf-nm -C out/test.elf | grep -E ' [TtWw] _?_?(sbrk|write|read|getreent|aarch64|syscall|malloc_lock)'
     aarch64-none-elf-readelf -S -W out/test.elf
 fi
+echo 'LINK: weak and thread symbols'
+aarch64-none-elf-nm out/test.elf | grep -E ' [wv] |__syscall|read_tp|tdata|tbss|fake_heap'
+aarch64-none-elf-readelf -l -W out/test.elf | grep -E 'TLS|LOAD'
+for symbol in __getreent _sbrk_r __malloc_lock; do
+    echo "LINK: $symbol"
+    aarch64-none-elf-objdump -d --no-show-raw-insn --disassemble="$symbol" out/test.elf | tail -n +7
+done
