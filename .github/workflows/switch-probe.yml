@@ -6,16 +6,22 @@ name: 'Switch compile probe'
     paths:
       - '.github/workflows/switch-probe.yml'
       - 'switch/probe.sh'
+      - 'switch/toolchain.cmake'
+      - 'cmake/**'
+      - '**/CMakeLists.txt'
+      - 'host/**'
+      - 'src/**'
+      - 'sce/**'
 permissions:
   contents: 'read'
 jobs:
   probe:
-    name: 'Compile each source'
+    name: 'Build the game'
     runs-on: 'ubuntu-latest'
     container: 'devkitpro/devkita64:latest'
     steps:
       - uses: 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         with:
           persist-credentials: false
-      - name: 'Compile'
+      - name: 'Build'
         run: 'bash switch/probe.sh'

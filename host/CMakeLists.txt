@@ -117,8 +117,11 @@ else()
   pkg_check_modules(LIBAVCODEC REQUIRED IMPORTED_TARGET libavcodec libavutil)
   target_link_libraries(resonance_host PRIVATE PkgConfig::LIBAVCODEC)
   # Online play (host/net): the signalling server over HTTPS, and the datagrams' tags.
-  pkg_check_modules(ONLINE REQUIRED IMPORTED_TARGET libcurl libcrypto)
-  target_link_libraries(resonance_host PRIVATE PkgConfig::ONLINE)
+  # The Switch portlibs do not include libcrypto.
+  if(NOT NINTENDO_SWITCH)
+    pkg_check_modules(ONLINE REQUIRED IMPORTED_TARGET libcurl libcrypto)
+    target_link_libraries(resonance_host PRIVATE PkgConfig::ONLINE)
+  endif()
 endif()
 
 # The OpenGL backend in host/gfx draws through libps2gfx (Play!, BSD-2) in an SDL2 window.

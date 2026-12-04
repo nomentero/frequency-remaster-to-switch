@@ -5,7 +5,8 @@
 
 # A PS5 title (cmake/ps5-toolchain.cmake) is always position independent, but the console loads it at
 # 0x400000 as Linux loads the non-PIE executable, so its static data sits as low.
-if(NOT CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64" OR NOT (CMAKE_SYSTEM_NAME STREQUAL "Linux" OR PS5))
+if(NOT NINTENDO_SWITCH AND (NOT CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64"
+                             OR NOT (CMAKE_SYSTEM_NAME STREQUAL "Linux" OR PS5)))
   message(FATAL_ERROR "RESONANCE_HOST builds for x86-64 Linux or the PS5 only.")
 endif()
 
