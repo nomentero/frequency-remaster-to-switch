@@ -18,5 +18,6 @@ SECTIONS {
     .bss : { *(.bss .bss.*) *(COMMON) }
     . = ALIGN(0x1000);
     imageEnd = .;
+    __end__ = .;
     /DISCARD/ : { *(.note*) *(.comment) }
 }
