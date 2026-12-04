@@ -100,7 +100,10 @@ target_compile_options(
 # The build machine's C library supplies the integer limits through limits.h alone, and its
 # va_list is an array.
 if(RESONANCE_HOST)
-  target_compile_definitions(resonance_python PRIVATE HAVE_LIMITS_H=1 VA_LIST_IS_ARRAY=1)
+  # On AArch64 va_list is a structure, which plain assignment copies.
+  target_compile_definitions(resonance_python
+                             PRIVATE HAVE_LIMITS_H=1
+                                     $<$<NOT:$<BOOL:${NINTENDO_SWITCH}>>:VA_LIST_IS_ARRAY=1>)
 endif()
 
 # Upstream CPython 2.0 is compiled as released. These warnings concern its style, not the port.
