@@ -9,6 +9,10 @@
 | Write below 4 GiB | `lowmap/main.c` | Passed at `0x10000000`                                      |
 | Run below 4 GiB  | `lowexec/main.c` | Passed at `0x10000000`                                      |
 
+`loader/` passed on hardware. It loads a freestanding program at `0x10000000` with separate code,
+constant, and data permissions, runs it on a stack below 4 GiB, and lends it a print function. The
+program does not have a C library, a heap, threads, or thread local storage.
+
 ## Compile probe
 
 `probe.sh` compiled 683 of 726 sources with devkitA64. The probe does not link, and it omits the
@@ -16,8 +20,8 @@ include paths of several libraries.
 
 ## Open work
 
-1. Load a statically linked program below 4 GiB, with a loader that applies the segment
-   permissions and provides the system services of libnx.
+1. Give the loaded program a C library and C++ runtime, with the system services of libnx provided
+   by the loader.
 2. Place the heap and the thread stacks of the game below 4 GiB.
 3. Resolve the remaining compile failures (POSIX calls, MIPS inline assembly, missing libraries).
 4. Replace the platform layer (graphics, audio, controllers, and files).
