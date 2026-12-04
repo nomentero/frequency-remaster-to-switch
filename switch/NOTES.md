@@ -32,9 +32,23 @@ The probe leaves out the include paths of several libraries. By symbol name, the
 - Sony library routines (`sce*`), which the Linux build resolves with `host/stubs`.
 - The 36 sources that fail to compile.
 
+## CMake build
+
+`probe.sh` now configures the project with `toolchain.cmake` and builds it with `make -k`.
+Configuring passes. The remaining first errors are these:
+
+- `GL/glu.h` and `X11/Xlib.h` from the vendored GLEW. The Switch needs EGL with another loader.
+- `basename` declared twice for `3rdparty/gzip-1.2.4`.
+- `sys/mman.h` in `CodeGen/src/MemoryFunction.cpp`.
+- `Jitter_CodeGen_AArch64.h`. The vendored CodeGen includes only the x86 back ends, and Play!
+  compiles VU microcode at run time. Upstream Play!-CodeGen has an AArch64 back end. It must write
+  into executable memory, which the loader has to provide.
+
 ## Open work
 
-1. Add the missing sources and include paths to the probe, and fix the compile failures.
-2. Create the game threads without detached thread support, and with the stacks of `host/kernel`.
-3. Replace the platform layer (graphics, audio, controllers, and files).
-4. Measure the speed on the console.
+1. Add the AArch64 back end of CodeGen, with executable memory from the loader.
+2. Port the OpenGL setup of `ps2gfx` and `host/gfx` to the Switch libraries.
+3. Fix the remaining compile and link failures.
+4. Create the game threads without detached thread support, and with the stacks of `host/kernel`.
+5. Run it inside `loader/`, with graphics, audio, controller, and file services.
+6. Measure the speed on the console.
