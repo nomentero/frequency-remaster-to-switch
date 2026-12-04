@@ -1,0 +1,32 @@
+name: 'Switch test program'
+'on':
+  push:
+    branches:
+      - 'switch-prueba'
+  workflow_dispatch:
+permissions:
+  contents: 'read'
+jobs:
+  build:
+    name: 'Build hello.nro'
+    runs-on: 'ubuntu-latest'
+    container: 'devkitpro/devkita64:latest'
+    steps:
+      - uses: 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
+        with:
+          persist-credentials: false
+      - name: 'Compile'
+        run: |
+          export PATH="/opt/devkitpro/devkitA64/bin:/opt/devkitpro/tools/bin:$PATH"
+          libnx=/opt/devkitpro/libnx
+          mkdir -p out
+          aarch64-none-elf-gcc -march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE \
+            -O2 -Wall -D__SWITCH__ -I"$libnx/include" switch/hello/main.c \
+            -specs="$libnx/switch.specs" -L"$libnx/lib" -lnx -o out/hello.elf
+          nacptool --create 'Frequency prueba' 'nomentero' '0.1' out/hello.nacp
+          elf2nro out/hello.elf out/frequency-prueba.nro --nacp=out/hello.nacp
+      - uses: 'actions/upload-artifact@v4'
+        with:
+          if-no-files-found: 'error'
+          name: 'frequency-prueba'
+          path: 'out/frequency-prueba.nro'
