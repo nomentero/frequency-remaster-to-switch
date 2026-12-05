@@ -35,18 +35,21 @@ The probe leaves out the include paths of several libraries. By symbol name, the
 ## CMake build
 
 `probe.sh` now configures the project with `toolchain.cmake` and builds it with `make -k`.
-Configuring passes. The remaining first errors are these:
+Configuring passes. The remaining first errors are `GL/glu.h` and `X11/Xlib.h` from the vendored
+GLEW. The Switch needs EGL with another loader. The build stops before the link.
 
-- `GL/glu.h` and `X11/Xlib.h` from the vendored GLEW. The Switch needs EGL with another loader.
-- `basename` declared twice for `3rdparty/gzip-1.2.4`.
-- `sys/mman.h` in `CodeGen/src/MemoryFunction.cpp`.
-- `Jitter_CodeGen_AArch64.h`. The vendored CodeGen includes only the x86 back ends, and Play!
-  compiles VU microcode at run time. Upstream Play!-CodeGen has an AArch64 back end. It must write
-  into executable memory, which the loader has to provide.
+## Generated code
+
+Play! compiles VU microcode at run time. The AArch64 back end comes from Play!-CodeGen, commit
+a5009f7. `loader/main.c` maps a 16 MiB code region with `jitCreate`, which gives a writable view
+and an executable view, and `loader/codeheap.c` allocates blocks in it.
+
+The loader test now runs generated instructions and rewrites them. It has not run on hardware
+yet. The vendored back end has not run on the console.
 
 ## Open work
 
-1. Add the AArch64 back end of CodeGen, with executable memory from the loader.
+1. Run the generated code test on hardware.
 2. Port the OpenGL setup of `ps2gfx` and `host/gfx` to the Switch libraries.
 3. Fix the remaining compile and link failures.
 4. Create the game threads without detached thread support, and with the stacks of `host/kernel`.
