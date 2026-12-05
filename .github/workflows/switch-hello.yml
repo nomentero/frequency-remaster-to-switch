@@ -24,21 +24,22 @@ jobs:
           common='-march=armv8-a -mtp=soft -O2 -Wall -fno-pie -ffunction-sections -ftls-model=local-exec'
           aarch64-none-elf-gcc $common -c "$source/payload.c" -o out/payload.o
           aarch64-none-elf-gcc $common -c "$source/runtime.c" -o out/runtime.o
+          aarch64-none-elf-gcc $common -c "$source/codeheap.c" -o out/codeheap.o
           aarch64-none-elf-g++ $common -std=c++23 -I"$source" -c switch/runtime/test.cpp \
             -o out/test.o
           aarch64-none-elf-g++ -march=armv8-a -mtp=soft -no-pie -static -nostdlib \
             -Wl,--gc-sections -Wl,--build-id=none -T "$source/payload.ld" \
-            out/payload.o out/runtime.o out/test.o -Wl,--start-group -lstdc++ -lc -lm -lgcc -lsysbase \
+            out/payload.o out/runtime.o out/codeheap.o out/test.o -Wl,--start-group -lstdc++ -lc -lm -lgcc -lsysbase \
             -Wl,--end-group -o out/payload.elf
           aarch64-none-elf-readelf -S -W out/payload.elf
           aarch64-none-elf-objcopy -O binary out/payload.elf out/payload.bin
           aarch64-none-elf-gcc -march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE \
             -O2 -Wall -D__SWITCH__ -I"$libnx/include" -Wa,-Iout "$source/main.c" "$source/threads.c" "$source/glue.S" \
             -specs="$libnx/switch.specs" -L"$libnx/lib" -lnx -o out/loader.elf
-          nacptool --create 'Frequency tareas' 'nomentero' '0.1' out/loader.nacp
-          elf2nro out/loader.elf out/frequency-tareas.nro --nacp=out/loader.nacp
+          nacptool --create 'Frequency codigo' 'nomentero' '0.1' out/loader.nacp
+          elf2nro out/loader.elf out/frequency-codigo.nro --nacp=out/loader.nacp
       - uses: 'actions/upload-artifact@v4'
         with:
           if-no-files-found: 'error'
-          name: 'frequency-tareas'
-          path: 'out/frequency-tareas.nro'
+          name: 'frequency-codigo'
+          path: 'out/frequency-codigo.nro'

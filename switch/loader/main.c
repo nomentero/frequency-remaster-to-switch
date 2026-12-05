@@ -17,6 +17,7 @@ static const char *const kDiscPaths[] = {
 };
 
 static FILE *disc = NULL;
+static Jit jit;
 
 static void report(const char *text, long value) {
     printf("  %s (%ld)\n", text, value);
@@ -39,6 +40,34 @@ static void closeDisc(void) {
         fclose(disc);
         disc = NULL;
     }
+}
+
+static void commitCode(size_t offset, size_t size) {
+    armDCacheFlush((u8 *)jitGetRwAddr(&jit) + offset, size);
+    armICacheInvalidate((u8 *)jitGetRxAddr(&jit) + offset, size);
+}
+
+/* Only a region with separate writable and executable views serves a program with threads. */
+static void addCodeRegion(struct HostApi *host) {
+    static const size_t kCodeSize = (size_t)16 << 20;
+    host->commitCode = commitCode;
+    Result result = jitCreate(&jit, kCodeSize);
+    printf("memoria de codigo: 0x%x\n", result);
+    consoleUpdate(NULL);
+    if (R_FAILED(result)) {
+        return;
+    }
+    result = jitTransitionToExecutable(&jit);
+    printf("tipo %d, activar: 0x%x\n", (int)jit.type, result);
+    consoleUpdate(NULL);
+    if (R_FAILED(result) || jitGetRwAddr(&jit) == jitGetRxAddr(&jit) ||
+        jit.type == JitType_SetProcessMemoryPermission) {
+        jitClose(&jit);
+        return;
+    }
+    host->codeWritable = jitGetRwAddr(&jit);
+    host->codeExecutable = jitGetRxAddr(&jit);
+    host->codeSize = kCodeSize;
 }
 
 static void step(const char *label, Result result) {
@@ -91,8 +120,12 @@ static void load(void) {
         struct HostApi host = {report, openDisc, readDisc, closeDisc, (unsigned char *)end,
                                heapSize};
         addThreadServices(&host);
+        addCodeRegion(&host);
         int passed = callOnStack((void *)header.entry, &host, header.stackTop);
         printf("resultado: %s\n", passed ? "BIEN" : "INCOMPLETO");
+        if (host.codeSize != 0) {
+            jitClose(&jit);
+        }
     }
 
     // Each permission range is a separate block to the kernel, and is unmapped on its own.
@@ -115,7 +148,7 @@ int main(void) {
     PadState pad;
     padInitializeDefault(&pad);
 
-    printf("Prueba de memoria y disco.\n\n");
+    printf("Prueba de memoria de codigo.\n\n");
     consoleUpdate(NULL);
     if (envGetOwnProcessHandle() != INVALID_HANDLE && envIsSyscallHinted(0x73) &&
         envIsSyscallHinted(0x77) && envIsSyscallHinted(0x78)) {

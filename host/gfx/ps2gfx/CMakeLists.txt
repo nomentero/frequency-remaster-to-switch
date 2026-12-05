@@ -2,6 +2,13 @@
 set(P ${CMAKE_CURRENT_SOURCE_DIR}/vendor/play-src)
 file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/vendor/sources.txt PLAY_SOURCES)
 list(TRANSFORM PLAY_SOURCES PREPEND ${P}/)
+if(NINTENDO_SWITCH)
+	list(FILTER PLAY_SOURCES EXCLUDE REGEX "CodeGen/src/.*(x86|X86)")
+	foreach(name AArch64Assembler Jitter_CodeGen_AArch64 Jitter_CodeGen_AArch64_64
+			Jitter_CodeGen_AArch64_Fpu Jitter_CodeGen_AArch64_Md)
+		list(APPEND PLAY_SOURCES ${P}/deps/CodeGen/src/${name}.cpp)
+	endforeach()
+endif()
 
 # The PS5 has no OpenGL: the Vulkan GS on the static RADV driver draws there.
 if(PS5)
@@ -23,6 +30,7 @@ target_compile_options(ps2gfx PRIVATE $<$<NOT:$<BOOL:${NINTENDO_SWITCH}>>:-msse;
 set_target_properties(ps2gfx PROPERTIES CXX_STANDARD 17 CXX_EXTENSIONS ON)
 if(NINTENDO_SWITCH)
 	target_compile_definitions(ps2gfx PRIVATE GLEW_NO_GLU)
+	target_include_directories(ps2gfx PRIVATE ${CMAKE_SOURCE_DIR}/switch/loader)
 endif()
 target_link_libraries(ps2gfx PUBLIC $<TARGET_NAME_IF_EXISTS:OpenGL::GL> ZLIB::ZLIB PNG::PNG Threads::Threads)
 if(PS5)

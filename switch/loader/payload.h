@@ -38,6 +38,13 @@ struct HostApi {
     void (*deleteKey)(uint32_t key);
     void (*sleep)(uint64_t nanoseconds);
     uint64_t (*nanoseconds)(void);
+
+    /** The two views of the code region. The size is 0 when the console refuses the region. */
+    unsigned char *codeWritable;
+    unsigned char *codeExecutable;
+    size_t codeSize;
+    /** Flushes the caches for a range of the code region. */
+    void (*commitCode)(size_t offset, size_t size);
 };
 
 /** Adds the lock and thread services, on the loader side. */

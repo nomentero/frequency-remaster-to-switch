@@ -31,6 +31,9 @@
 #elif defined(__PROSPERO__)
 	// The PS5 refuses executable mmap: code goes in direct memory made executable (resonance host/ps5).
 	#define MEMFUNC_USE_PS5
+#elif defined(__SWITCH__)
+	// Code runs at one address and is written through another (resonance switch/loader).
+	#define MEMFUNC_USE_SWITCH
 #elif defined(__EMSCRIPTEN__)
 	#include <emscripten.h>
 	#define MEMFUNC_USE_WASM
@@ -50,6 +53,8 @@
 #include <ps5platform/exec.h>
 // The region's record sits in front of the code, which Reset() frees it by.
 #define PS5_REGION_HEADER 0x40
+#elif defined(MEMFUNC_USE_SWITCH)
+#include "codeheap.h"
 #elif defined(MEMFUNC_USE_WASM)
 EM_JS_DEPS(WasmMemoryFunction, "$addFunction,$removeFunction");
 EM_JS(int, WasmCreateFunction, (emscripten::EM_VAL moduleHandle),
@@ -146,6 +151,14 @@ CMemoryFunction::CMemoryFunction(const void* code, size_t size)
 	m_size = size;
 	m_code = static_cast<uint8*>(region.base) + PS5_REGION_HEADER;
 	memcpy(m_code, code, size);
+#elif defined(MEMFUNC_USE_SWITCH)
+	m_code = codeAllocate(size);
+	if(m_code == nullptr)
+	{
+		abort();
+	}
+	m_size = size;
+	memcpy(codeWritable(m_code), code, size);
 #elif defined(MEMFUNC_USE_WASM)
 	m_wasmModule = emscripten::val::take_ownership(WasmCreateModule(reinterpret_cast<uintptr_t>(code), size));
 	m_size = size;
@@ -166,6 +179,8 @@ void CMemoryFunction::ClearCache()
 {
 #ifdef __APPLE__
 	sys_icache_invalidate(m_code, m_size);
+#elif defined(MEMFUNC_USE_SWITCH)
+	codeCommit(m_code, m_size);
 #elif defined(MEMFUNC_USE_MMAP)
 	#if defined(__arm__) || defined(__aarch64__)
 		__clear_cache(m_code, reinterpret_cast<uint8*>(m_code) + m_size);
@@ -187,6 +202,8 @@ void CMemoryFunction::Reset()
 		ps5_exec_region region;
 		memcpy(&region, static_cast<uint8*>(m_code) - PS5_REGION_HEADER, sizeof(region));
 		ps5_exec_free(&region);
+#elif defined(MEMFUNC_USE_SWITCH)
+		codeRelease(m_code);
 #elif defined(MEMFUNC_USE_WASM)
 		WasmDeleteFunction(reinterpret_cast<int>(m_code));
 #endif
@@ -224,6 +241,15 @@ void CMemoryFunction::operator()(void* context)
 void* CMemoryFunction::GetCode() const
 {
 	return m_code;
+}
+
+void* CMemoryFunction::GetWritableCode() const
+{
+#if defined(MEMFUNC_USE_SWITCH)
+	return codeWritable(m_code);
+#else
+	return m_code;
+#endif
 }
 
 size_t CMemoryFunction::GetSize() const

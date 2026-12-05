@@ -1,6 +1,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 
+#include "codeheap.h"
 #include "payload.h"
 
 extern char rodataStart[];
@@ -45,6 +46,33 @@ static int includesSerial(const unsigned char *bytes, size_t size) {
     return 0;
 }
 
+/* Runs two AArch64 instructions that return a constant, then rewrites the constant. */
+static int codeWorks(const struct HostApi *host) {
+    static const uint32_t kReturnConstant = 0x52800000; // movz w0, #0
+    static const uint32_t kReturn = 0xd65f03c0;         // ret
+    codeHeapStart(host);
+    for (int round = 0; round < 1000; round++) {
+        uint32_t *code = codeAllocate(2 * sizeof(uint32_t));
+        if (code == NULL) {
+            return 0;
+        }
+        uint32_t *writable = codeWritable(code);
+        int (*function)(void) = (int (*)(void))code;
+        for (int value = round; value < round + 2; value++) {
+            writable[0] = kReturnConstant | ((uint32_t)value << 5);
+            writable[1] = kReturn;
+            codeCommit(code, 2 * sizeof(uint32_t));
+            if (function() != value) {
+                return 0;
+            }
+        }
+        if (round % 2 == 0) {
+            codeRelease(code);
+        }
+    }
+    return 1;
+}
+
 static void startLibraries(const struct HostApi *host) {
     fake_heap_start = (char *)host->heap;
     fake_heap_end = (char *)host->heap + host->heapSize;
@@ -76,6 +104,12 @@ static int payloadMain(const struct HostApi *host) {
         return 0;
     }
     host->report("varias tareas: BIEN", 1);
+
+    if (!codeWorks(host)) {
+        host->report("codigo generado: MAL", (long)(host->codeSize >> 20));
+        return 0;
+    }
+    host->report("codigo generado: BIEN", (long)(host->codeSize >> 20));
 
     if (!host->openDisc()) {
         host->report("disco: no encontrado", 0);
