@@ -64,8 +64,13 @@ the console.
 The tester reported, as a game (not an album) launch, that shared memory mapped at `0x08000000` and
 `0x28000000` shows writes through both views for sizes up to 2 MiB, and that a 16 KiB object at
 `0x70000000` works. Creating 4 MiB or more fails with `0x10801` (kernel `LimitReached`). Shared
-memory therefore cannot hold the heap. Another test maps code memory at `0x08000000` instead. The
-alias would then have to go from the game's source.
+memory therefore cannot hold the heap.
+
+The tester also reported that code memory mapped at `0x08000000` takes 1, 64, and 120 MiB, and 8 MiB
+at `0x0F800000`, each written and read back and then released. The data, heap, and stacks can
+therefore use code memory in `0x08000000` to `0x10000000`. The uncached alias at `+0x20000000` has no
+room for them. It has to go from the game's source, or shrink to the few buffers of at most 2 MiB
+that shared memory can mirror.
 
 ## Open work
 
