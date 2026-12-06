@@ -17,6 +17,8 @@ echo "PROBE: $(grep -cE '(fatal )?error:' out/build.log) error lines"
 echo 'PROBE: most frequent errors'
 grep -E '(fatal )?error:' out/build.log | sed -E 's/^.*(fatal error|error): //' | sort | uniq -c |
     sort -rn | head -40
+echo 'PROBE: error lines'
+grep -E '(fatal )?error:' out/build.log | sed "s#$PWD/##" | cut -c1-200 | sort -u | head -60
 echo 'PROBE: failing files'
 grep -E '(fatal )?error:' out/build.log | cut -d: -f1 | sed "s#^$PWD/##" | sort | uniq -c | head -60
 echo 'PROBE: link'
