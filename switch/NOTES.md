@@ -44,14 +44,13 @@ Play! compiles VU microcode at run time. The AArch64 back end comes from Play!-C
 a5009f7. `loader/main.c` maps a 16 MiB code region with `jitCreate`, which gives a writable view
 and an executable view, and `loader/codeheap.c` allocates blocks in it.
 
-The loader test now runs generated instructions and rewrites them. It has not run on hardware
-yet. The vendored back end has not run on the console.
+The loader test runs generated instructions and rewrites them. The tester reported that it passed
+on hardware. The vendored back end itself has not run on the console yet.
 
 ## Open work
 
-1. Run the generated code test on hardware.
-2. Port the OpenGL setup of `ps2gfx` and `host/gfx` to the Switch libraries.
-3. Fix the remaining compile and link failures.
-4. Create the game threads without detached thread support, and with the stacks of `host/kernel`.
-5. Run it inside `loader/`, with graphics, audio, controller, and file services.
-6. Measure the speed on the console.
+1. Port the OpenGL setup of `ps2gfx` and `host/gfx` to the Switch libraries.
+2. Fix the remaining compile and link failures.
+3. Create the game threads without detached thread support, and with the stacks of `host/kernel`.
+4. Run it inside `loader/`, with graphics, audio, controller, and file services.
+5. Measure the speed on the console.
