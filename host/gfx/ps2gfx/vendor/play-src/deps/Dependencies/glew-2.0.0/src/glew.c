@@ -30,6 +30,12 @@
 ** THE POSSIBILITY OF SUCH DAMAGE.
 */
 
+#ifdef __SWITCH__
+/* The loader resolves the functions of the video driver. */
+#  define __native_client__ 1
+extern void *SwitchGetProcAddress(const char *name);
+#endif
+
 #include <GL/glew.h>
 
 #if defined(GLEW_OSMESA)
@@ -160,6 +166,8 @@ void* NSGLGetProcAddress (const GLubyte *name)
 #  define glewGetProcAddress(name) dlGetProcAddress(name)
 #elif defined(__ANDROID__)
 #  define glewGetProcAddress(name) NULL /* TODO */
+#elif defined(__SWITCH__)
+#  define glewGetProcAddress(name) SwitchGetProcAddress((const char *)name)
 #elif defined(__native_client__)
 #  define glewGetProcAddress(name) NULL /* TODO */
 #else /* __linux */

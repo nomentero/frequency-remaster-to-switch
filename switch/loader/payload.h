@@ -45,6 +45,8 @@ struct HostApi {
     size_t codeSize;
     /** Flushes the caches for a range of the code region. */
     void (*commitCode)(size_t offset, size_t size);
+    /** Returns the address of a function of the video driver, or NULL. */
+    void *(*getProcAddress)(const char *name);
 };
 
 /** Adds the lock and thread services, on the loader side. */

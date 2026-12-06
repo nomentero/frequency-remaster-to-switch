@@ -44,7 +44,9 @@
 #if defined(USE_GLEW)
 #include <GL/glew.h>
 #include <GL/gl.h>
+#ifndef __SWITCH__
 #include <GL/glu.h>
+#endif
 #elif defined(GLES_COMPATIBILITY)
 #include <EGL/egl.h>
 #include <GLES3/gl3.h>
