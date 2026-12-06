@@ -62,10 +62,12 @@ int main(void) {
     region("pila", InfoType_StackRegionAddress, InfoType_StackRegionSize);
     consoleUpdate(NULL);
 
-    mapTwice(0x08000000ULL, 0x28000000ULL, 16 << 20);
-    consoleUpdate(NULL);
-    mapTwice(0x08000000ULL, 0x28000000ULL, 112 << 20);
-    consoleUpdate(NULL);
+    printf("Modo: %s\n", appletGetAppletType() == AppletType_Application ? "juego" : "album");
+    static const size_t kSizes[] = {64 << 10, 256 << 10, 1 << 20, 2 << 20, 4 << 20, 8 << 20};
+    for (size_t index = 0; index < sizeof(kSizes) / sizeof(kSizes[0]); index++) {
+        mapTwice(0x08000000ULL, 0x28000000ULL, kSizes[index]);
+        consoleUpdate(NULL);
+    }
     mapTwice(0x70000000ULL, 0, 0x4000);
     consoleUpdate(NULL);
 
