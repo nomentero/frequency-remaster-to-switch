@@ -35,8 +35,12 @@ The probe leaves out the include paths of several libraries. By symbol name, the
 ## CMake build
 
 `probe.sh` now configures the project with `toolchain.cmake` and builds it with `make -k`.
-Configuring passes. The remaining first errors are `GL/glu.h` and `X11/Xlib.h` from the vendored
-GLEW. The Switch needs EGL with another loader. The build stops before the link.
+Configuring passes. GLEW now asks the loader for OpenGL functions through `HostApi.getProcAddress`,
+which the loader does not implement yet (it needs EGL). The vendored AArch64 back end and the Play!
+sources compile. The remaining first errors are in `host/core`, `host/io`, `host/net`, and
+`host/gfx-null`, which use `sys/mman.h`, `sys/syscall.h`, `dlfcn.h`, and OpenSSL. They are the Linux
+layer that the loader replaces on the Switch: low memory, threads, files, and the network. The build
+stops before the link.
 
 ## Generated code
 
@@ -49,8 +53,9 @@ on hardware. The vendored back end itself has not run on the console yet.
 
 ## Open work
 
-1. Port the OpenGL setup of `ps2gfx` and `host/gfx` to the Switch libraries.
-2. Fix the remaining compile and link failures.
-3. Create the game threads without detached thread support, and with the stacks of `host/kernel`.
-4. Run it inside `loader/`, with graphics, audio, controller, and file services.
-5. Measure the speed on the console.
+1. Create the EGL context in the loader and implement `getProcAddress`.
+2. Replace the Linux layer of `host/core`, `host/io`, and `host/net` on the Switch.
+3. Fix the remaining compile and link failures.
+4. Create the game threads without detached thread support, and with the stacks of `host/kernel`.
+5. Run it inside `loader/`, with graphics, audio, controller, and file services.
+6. Measure the speed on the console.
