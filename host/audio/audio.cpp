@@ -1035,7 +1035,7 @@ void RenderBlock(int nFrames) {
 void *RunAudio(void *) {
     HostUseSystemHeap(1);
     // The clock of the whole game runs here; ahead of the game's threads where that is allowed.
-#ifndef __PROSPERO__ // ponytail: the console's thread priority is left as it is until a run shows the need
+#if !defined(__PROSPERO__) && !defined(__SWITCH__) // ponytail: the console's thread priority is left as it is until a run shows the need
     setpriority(PRIO_PROCESS, static_cast<id_t>(gettid()), -15);
 #endif
     int64_t nDeadline = NowNs();
@@ -1048,7 +1048,16 @@ void *RunAudio(void *) {
         }
         const timespec until = {static_cast<time_t>(nDeadline / 1000000000),
                                 static_cast<long>(nDeadline % 1000000000)};
+#ifdef __SWITCH__
+        const int64_t nRemaining = nDeadline - NowNs();
+        if (nRemaining > 0) {
+            const timespec interval = {static_cast<time_t>(nRemaining / 1000000000),
+                                       static_cast<long>(nRemaining % 1000000000)};
+            nanosleep(&interval, nullptr);
+        }
+#else
         clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &until, nullptr);
+#endif
     }
     return nullptr;
 }
