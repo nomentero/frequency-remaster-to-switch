@@ -4,7 +4,6 @@
 #include "codeheap.h"
 #include "payload.h"
 
-extern char rodataStart[];
 extern char dataStart[];
 extern char imageEnd[];
 extern void (*initArrayStart[])(void);
@@ -147,5 +146,5 @@ static int payloadMain(const struct HostApi *host) {
 }
 
 __attribute__((section(".header"), used)) static const struct PayloadHeader header = {
-    payloadMain, rodataStart, dataStart, imageEnd, stack + sizeof(stack),
+    payloadMain, dataStart, imageEnd, stack + sizeof(stack),
 };

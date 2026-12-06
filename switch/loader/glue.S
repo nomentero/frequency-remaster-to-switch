@@ -1,10 +1,16 @@
     .section .rodata
     .balign 8
-    .global payloadStart
-    .global payloadEnd
-payloadStart:
-    .incbin "payload.bin"
-payloadEnd:
+    .global codeStart
+    .global codeEnd
+    .global dataStart
+    .global dataEnd
+codeStart:
+    .incbin "code.bin"
+codeEnd:
+    .balign 8
+dataStart:
+    .incbin "data.bin"
+dataEnd:
 
 // int callOnStack(entry, host, stackTop)
     .text

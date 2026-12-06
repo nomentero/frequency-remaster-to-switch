@@ -6,11 +6,16 @@
 
 #include "payload.h"
 
-extern const u8 payloadStart[];
-extern const u8 payloadEnd[];
+extern const u8 codeStart[];
+extern const u8 codeEnd[];
+extern const u8 dataStart[];
+extern const u8 dataEnd[];
 int callOnStack(void *entry, void *argument, void *stackTop);
 
-static const u64 kBase = 0x10000000ULL;
+/* Code runs at kCodeBase. Data, constants, the heap, and the stacks fill the range below it, which
+   is where the game's 28 bit DMA addresses reach. */
+static const u64 kCodeBase = 0x10000000ULL;
+static const u64 kDataBase = 0x08000000ULL;
 static const char *const kDiscPaths[] = {
     "sdmc:/switch/frequency/disc.iso",
     "sdmc:/switch/frequency/disc.bin",
@@ -76,51 +81,51 @@ static void step(const char *label, Result result) {
 }
 
 static void load(void) {
-    struct PayloadHeader header = *(const struct PayloadHeader *)payloadStart;
-    u64 readOnly = (u64)header.readOnlyStart;
-    u64 data = (u64)header.dataStart;
+    struct PayloadHeader header = *(const struct PayloadHeader *)codeStart;
     u64 end = (u64)header.end;
-    size_t imageSize = end - kBase;
-
-    // The heap follows the image, in one block with the writable data.
-    size_t heapSize = (size_t)512 << 20;
-    u8 *source = NULL;
-    while (heapSize >= (size_t)32 << 20) {
-        source = memalign(0x1000, imageSize + heapSize);
-        if (source != NULL) {
-            break;
-        }
-        heapSize /= 2;
-    }
-    if (source == NULL) {
-        printf("sin memoria\n");
+    size_t codeSize = (codeEnd - codeStart + 0xFFF) & ~(size_t)0xFFF;
+    size_t dataSize = kCodeBase - kDataBase;
+    size_t imageSize = end - kDataBase;
+    if ((u64)header.dataStart != kDataBase || end >= kCodeBase - ((u64)16 << 20)) {
+        printf("la imagen no cabe: %llx\n", (unsigned long long)end);
         return;
     }
-    size_t size = imageSize + heapSize;
-    memset(source, 0, size);
-    memcpy(source, payloadStart, payloadEnd - payloadStart);
-    armDCacheFlush(source, imageSize);
+
+    u8 *codeSource = memalign(0x1000, codeSize);
+    u8 *dataSource = memalign(0x1000, dataSize);
+    if (codeSource == NULL || dataSource == NULL) {
+        printf("sin memoria\n");
+        free(codeSource);
+        free(dataSource);
+        return;
+    }
+    memset(codeSource, 0, codeSize);
+    memcpy(codeSource, codeStart, codeEnd - codeStart);
+    memset(dataSource, 0, dataSize);
+    memcpy(dataSource, dataStart, dataEnd - dataStart);
+    armDCacheFlush(codeSource, codeSize);
 
     Handle process = envGetOwnProcessHandle();
-    Result result = svcMapProcessCodeMemory(process, kBase, (u64)source, size);
-    step("reservar", result);
-    if (R_FAILED(result)) {
-        free(source);
-        return;
+    Result mappedCode = svcMapProcessCodeMemory(process, kCodeBase, (u64)codeSource, codeSize);
+    Result mappedData = svcMapProcessCodeMemory(process, kDataBase, (u64)dataSource, dataSize);
+    step("reservar", mappedCode | mappedData);
+    Result code = 1;
+    Result data = 1;
+    if (R_SUCCEEDED(mappedCode) && R_SUCCEEDED(mappedData)) {
+        code = svcSetProcessMemoryPermission(process, kCodeBase, codeSize, Perm_Rx);
+        data = svcSetProcessMemoryPermission(process, kDataBase, dataSize, Perm_Rw);
+        step("permisos", code | data);
     }
 
-    u64 mappedEnd = kBase + size;
-    Result code = svcSetProcessMemoryPermission(process, kBase, readOnly - kBase, Perm_Rx);
-    Result constants = svcSetProcessMemoryPermission(process, readOnly, data - readOnly, Perm_R);
-    Result writable = svcSetProcessMemoryPermission(process, data, mappedEnd - data, Perm_Rw);
-    step("permisos", code | constants | writable);
-
-    if (R_SUCCEEDED(code) && R_SUCCEEDED(constants) && R_SUCCEEDED(writable)) {
-        armICacheInvalidate((void *)kBase, readOnly - kBase);
+    if (R_SUCCEEDED(code) && R_SUCCEEDED(data)) {
+        armICacheInvalidate((void *)kCodeBase, codeSize);
+        size_t heapSize = kCodeBase - end;
         struct HostApi host = {report, openDisc, readDisc, closeDisc, (unsigned char *)end,
                                heapSize};
         addThreadServices(&host);
         addCodeRegion(&host);
+        printf("datos %zu KB, memoria baja %zu MB\n", imageSize >> 10, heapSize >> 20);
+        consoleUpdate(NULL);
         int passed = callOnStack((void *)header.entry, &host, header.stackTop);
         printf("resultado: %s\n", passed ? "BIEN" : "INCOMPLETO");
         if (host.codeSize != 0) {
@@ -128,16 +133,16 @@ static void load(void) {
         }
     }
 
-    // Each permission range is a separate block to the kernel, and is unmapped on its own.
-    Result unmapData =
-        svcUnmapProcessCodeMemory(process, data, (u64)source + (data - kBase), mappedEnd - data);
-    Result unmapConstants = svcUnmapProcessCodeMemory(
-        process, readOnly, (u64)source + (readOnly - kBase), data - readOnly);
-    Result unmapCode =
-        svcUnmapProcessCodeMemory(process, kBase, (u64)source, readOnly - kBase);
-    step("liberar", unmapData | unmapConstants | unmapCode);
-    if (R_SUCCEEDED(unmapData) && R_SUCCEEDED(unmapConstants) && R_SUCCEEDED(unmapCode)) {
-        free(source);
+    Result unmapCode = R_SUCCEEDED(mappedCode)
+                           ? svcUnmapProcessCodeMemory(process, kCodeBase, (u64)codeSource, codeSize)
+                           : 0;
+    Result unmapData = R_SUCCEEDED(mappedData)
+                           ? svcUnmapProcessCodeMemory(process, kDataBase, (u64)dataSource, dataSize)
+                           : 0;
+    step("liberar", unmapCode | unmapData);
+    if (R_SUCCEEDED(unmapCode) && R_SUCCEEDED(unmapData)) {
+        free(codeSource);
+        free(dataSource);
     }
 }
 

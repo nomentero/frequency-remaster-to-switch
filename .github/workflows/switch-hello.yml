@@ -32,7 +32,9 @@ jobs:
             out/payload.o out/runtime.o out/codeheap.o out/test.o -Wl,--start-group -lstdc++ -lc -lm -lgcc -lsysbase \
             -Wl,--end-group -o out/payload.elf
           aarch64-none-elf-readelf -S -W out/payload.elf
-          aarch64-none-elf-objcopy -O binary out/payload.elf out/payload.bin
+          aarch64-none-elf-objcopy -O binary -j .text out/payload.elf out/code.bin
+          aarch64-none-elf-objcopy -O binary -R .text -R .bss -R .tbss out/payload.elf out/data.bin
+          ls -l out/code.bin out/data.bin
           aarch64-none-elf-gcc -march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE \
             -O2 -Wall -D__SWITCH__ -I"$libnx/include" -Wa,-Iout "$source/main.c" "$source/threads.c" "$source/glue.S" \
             -specs="$libnx/switch.specs" -L"$libnx/lib" -lnx -o out/loader.elf

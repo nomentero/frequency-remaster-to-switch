@@ -52,10 +52,10 @@ struct HostApi {
 /** Adds the lock and thread services, on the loader side. */
 void addThreadServices(struct HostApi *host);
 
-/** First bytes of the program image. Every address is absolute and page aligned, except entry. */
+/** First bytes of the code. Every address is absolute and page aligned, except entry. */
 struct PayloadHeader {
     int (*entry)(const struct HostApi *host);
-    char *readOnlyStart;
+    /** The data starts here, in the range below 0x10000000, and ends at end. */
     char *dataStart;
     char *end;
     char *stackTop;
