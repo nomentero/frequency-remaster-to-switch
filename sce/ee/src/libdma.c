@@ -337,7 +337,7 @@ void sceDmaCreateQueueSemaphore(
 
     queue = (DmaQueue *)buffer;
     queue->mData = (unsigned char *)pData;
-    queue->mTagBase = ((unsigned int)(uintptr_t)pTag & 0x0FFFFFFFU) | 0x20000000U;
+    queue->mTagBase = ((unsigned int)(uintptr_t)pTag & 0x0FFFFFFFU) | UNCACHED_SEG_BASE;
     queue->mTimeStamps = (ViTimeStamp *)pTimeStamps;
     queue->mTimeStampCapacity = nTimeStamps;
     queue->mCapacitySectors = nTagSize;

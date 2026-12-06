@@ -20,7 +20,7 @@ enum {
     kPacketAlign = 0x10,
     kPacketBufferSize = 0x60,
     kPhysicalAddressMask = 0x0fffffff,
-    kUncachedSegment = 0x20000000,
+    kUncachedSegment = UNCACHED_SEG_BASE,
     kHalfOffset = 0x800,
     kImageBlockSize = 0x400,
     kImageQuadwords = 0x40,

@@ -55,8 +55,12 @@ enum {
     INVALIDATE_CACHE = 3,  /*!< Discard both caches. */
 };
 
-/** Base of the uncached view of main memory. */
+/** Base of the uncached view of main memory. It is zero where there is no second view. */
+#ifdef __SWITCH__
+#define UNCACHED_SEG_BASE 0U
+#else
 #define UNCACHED_SEG_BASE 0x20000000U
+#endif
 
 /** The uncached address of main memory at @p x. */
 #define UNCACHED_SEG(x) ((void *)(((unsigned int)(x)) | UNCACHED_SEG_BASE))

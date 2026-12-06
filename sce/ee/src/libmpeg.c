@@ -17,7 +17,7 @@ enum {
     kAlignMask = 3,
     kPictureAlignMask = 0x3f,
     kPhysicalAddressMask = 0x0fffffff,
-    kUncachedSegment = 0x20000000,
+    kUncachedSegment = UNCACHED_SEG_BASE,
     kMaxStreamCallbacks = 0x40,
     kStreamEntrySize = 0x18,
     kMinWorkSize = 0x118,

@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include <eekernel.h>
 #include <ezmpeg.h>
 #include <libmpeg.h>
 
@@ -30,7 +31,7 @@ enum {
     kFlushWriteSize = 4,
     kFlushingState = 2,
     kPhysicalAddressMask = 0x0fffffff,
-    kUncachedSegment = 0x20000000
+    kUncachedSegment = UNCACHED_SEG_BASE
 };
 
 // The MPEG sequence end code, which the flush writes after the last input bytes.

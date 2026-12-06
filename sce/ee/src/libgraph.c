@@ -775,7 +775,7 @@ int sceGsExecStoreImage(sceGsStoreImage *pStoreImage, void *pDest) {
         volatile unsigned long long *uncached;
 
         uncached = (volatile unsigned long long *)(uintptr_t)(((uintptr_t)pStoreImage + 0x40U) |
-                                                              0x20000000U);
+                                                              UNCACHED_SEG_BASE);
         *uncached = size;
     }
     if ((VIF1_CHCR & 0x100U) != 0U) {

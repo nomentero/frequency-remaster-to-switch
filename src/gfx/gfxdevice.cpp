@@ -346,7 +346,7 @@ constexpr short kZTestGreater = 3;
 constexpr short kClearOnSwap = 1;
 
 // KSEG1-style uncached alias of a main memory address.
-constexpr std::uintptr_t kUncachedAddressBit = 0x20000000;
+constexpr std::uintptr_t kUncachedAddressBit = UNCACHED_SEG_BASE;
 
 // CHCR.TTE, which makes the VIF channels pass each DMA tag through as data.
 constexpr unsigned int kChcrTransferTag = 0x40;

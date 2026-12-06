@@ -110,7 +110,7 @@ enum {
     kSdInitCold = 0,
     kFlushCacheWriteBackData = 0,
     kPhysicalAddressMask = 0x0fffffff,
-    kUncachedSegment = 0x20000000,
+    kUncachedSegment = UNCACHED_SEG_BASE,
 };
 #define UNCACHED(pointer)                                                                          \
     ((void *)(((uintptr_t)(pointer) & kPhysicalAddressMask) | kUncachedSegment))
