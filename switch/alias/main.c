@@ -1,5 +1,7 @@
 #include <stdbool.h>
+#include <malloc.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <switch.h>
 
@@ -48,6 +50,35 @@ static void mapTwice(u64 first, u64 second, size_t size) {
     shmemClose(&memory);
 }
 
+static void mapCode(u64 target, size_t megabytes) {
+    size_t size = megabytes << 20;
+    printf("\ncodigo %zu MB en %llx\n", megabytes, (unsigned long long)target);
+    void *source = memalign(0x1000, size);
+    if (source == NULL) {
+        printf("  sin memoria suficiente\n");
+        return;
+    }
+    Handle process = envGetOwnProcessHandle();
+    Result result = svcMapProcessCodeMemory(process, target, (u64)source, size);
+    printf("  reservar: 0x%x\n", result);
+    if (R_FAILED(result)) {
+        free(source);
+        return;
+    }
+    result = svcSetProcessMemoryPermission(process, target, size, Perm_Rw);
+    printf("  permisos: 0x%x\n", result);
+    if (R_SUCCEEDED(result)) {
+        volatile u8 *low = (volatile u8 *)target;
+        memset((void *)target, 0x5a, size);
+        printf("  escribir y leer: %s\n", low[0] == 0x5a && low[size - 1] == 0x5a ? "BIEN" : "MAL");
+    }
+    result = svcUnmapProcessCodeMemory(process, target, (u64)source, size);
+    printf("  liberar: 0x%x\n", result);
+    if (R_SUCCEEDED(result)) {
+        free(source);
+    }
+}
+
 int main(void) {
     consoleInit(NULL);
     padConfigureInput(1, HidNpadStyleSet_NpadStandard);
@@ -55,7 +86,7 @@ int main(void) {
     PadState pad;
     padInitializeDefault(&pad);
 
-    printf("Prueba de memoria doble. Haz una foto.\n");
+    printf("Prueba de zona 08000000. Haz una foto.\n");
     region("alias", InfoType_AliasRegionAddress, InfoType_AliasRegionSize);
     region("aslr", InfoType_AslrRegionAddress, InfoType_AslrRegionSize);
     region("heap", InfoType_HeapRegionAddress, InfoType_HeapRegionSize);
@@ -63,12 +94,13 @@ int main(void) {
     consoleUpdate(NULL);
 
     printf("Modo: %s\n", appletGetAppletType() == AppletType_Application ? "juego" : "album");
-    static const size_t kSizes[] = {64 << 10, 256 << 10, 1 << 20, 2 << 20, 4 << 20, 8 << 20};
-    for (size_t index = 0; index < sizeof(kSizes) / sizeof(kSizes[0]); index++) {
-        mapTwice(0x08000000ULL, 0x28000000ULL, kSizes[index]);
-        consoleUpdate(NULL);
-    }
-    mapTwice(0x70000000ULL, 0, 0x4000);
+    mapCode(0x08000000ULL, 1);
+    consoleUpdate(NULL);
+    mapCode(0x08000000ULL, 64);
+    consoleUpdate(NULL);
+    mapCode(0x08000000ULL, 120);
+    consoleUpdate(NULL);
+    mapCode(0x0F800000ULL, 8);
     consoleUpdate(NULL);
 
     printf("\nPulsa + para salir.\n");
