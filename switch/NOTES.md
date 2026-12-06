@@ -59,7 +59,13 @@ reaches main memory again at `+0x20000000`. Its static data, heap, and stacks mu
 (`host/core/lowmem.h`). The loader maps its payload at `0x10000000` today, which is too high for the
 data. The plan is code and constants at `0x10000000`, and the data, bss, heap, and stacks in one
 shared memory object mapped at `0x08000000` and again at `0x28000000`. `alias/main.c` tests that on
-the console. The result is not recorded yet.
+the console.
+
+The tester reported, as a game (not an album) launch, that shared memory mapped at `0x08000000` and
+`0x28000000` shows writes through both views for sizes up to 2 MiB, and that a 16 KiB object at
+`0x70000000` works. Creating 4 MiB or more fails with `0x10801` (kernel `LimitReached`). Shared
+memory therefore cannot hold the heap. Another test maps code memory at `0x08000000` instead. The
+alias would then have to go from the game's source.
 
 ## Open work
 
