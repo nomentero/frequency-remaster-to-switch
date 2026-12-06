@@ -72,6 +72,11 @@ therefore use code memory in `0x08000000` to `0x10000000`. The uncached alias at
 room for them. It has to go from the game's source, or shrink to the few buffers of at most 2 MiB
 that shared memory can mirror.
 
+The loader now follows that map. `payload.ld` puts only the code at `0x10000000`. The constants,
+data, heap, and stacks fill `0x08000000` to `0x10000000`, one 128 MiB block of code memory. The
+game's source no longer adds the `0x20000000` alias on the Switch (`UNCACHED_SEG_BASE` in
+`sce/ee/include/eekernel.h` is zero there). The new layout has not run on hardware yet.
+
 ## Open work
 
 1. Create the EGL context in the loader and implement `getProcAddress`.
