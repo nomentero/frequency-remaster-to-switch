@@ -38,8 +38,34 @@ jobs:
             -specs="$libnx/switch.specs" -L"$libnx/lib" -lnx -o out/loader.elf
           nacptool --create 'Frequency codigo' 'nomentero' '0.1' out/loader.nacp
           elf2nro out/loader.elf out/frequency-codigo.nro --nacp=out/loader.nacp
+          aarch64-none-elf-gcc -march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE \
+            -O2 -Wall -D__SWITCH__ -I"$libnx/include" switch/alias/main.c \
+            -specs="$libnx/switch.specs" -L"$libnx/lib" -lnx -o out/alias.elf
+          nacptool --create 'Frequency memoria doble' 'nomentero' '0.1' out/alias.nacp
+          elf2nro out/alias.elf out/frequency-memoria.nro --nacp=out/alias.nacp
       - uses: 'actions/upload-artifact@v4'
         with:
           if-no-files-found: 'error'
           name: 'frequency-codigo'
-          path: 'out/frequency-codigo.nro'
+          path: |
+            out/frequency-codigo.nro
+            out/frequency-memoria.nro
+  publish:
+    name: 'Publish the downloads'
+    needs: 'build'
+    runs-on: 'ubuntu-latest'
+    permissions:
+      contents: 'write'
+    steps:
+      - uses: 'actions/download-artifact@v4'
+        with:
+          name: 'frequency-codigo'
+          path: 'out'
+      - name: 'Upload to the pruebas release'
+        env:
+          GH_TOKEN: '${{ github.token }}'
+          GH_REPO: '${{ github.repository }}'
+        run: |
+          gh release view pruebas > /dev/null 2>&1 || gh release create pruebas \
+            --title 'Pruebas para la Switch' --notes 'Ultimos archivos de prueba.' --prerelease
+          gh release upload pruebas out/*.nro --clobber
