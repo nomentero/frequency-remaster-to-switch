@@ -51,6 +51,16 @@ and an executable view, and `loader/codeheap.c` allocates blocks in it.
 The loader test runs generated instructions and rewrites them. The tester reported that it passed
 on hardware. The vendored back end itself has not run on the console yet.
 
+## Address map of the game
+
+The game keeps 28 bits of an address for DMA (`ToDmaAddress()` in `src/gfx/gfxdevice.cpp`) and
+reaches main memory again at `+0x20000000`. Its static data, heap, and stacks must lie below
+`0x10000000`, each range with a second view at `+0x20000000`, and the scratchpad is at `0x70000000`
+(`host/core/lowmem.h`). The loader maps its payload at `0x10000000` today, which is too high for the
+data. The plan is code and constants at `0x10000000`, and the data, bss, heap, and stacks in one
+shared memory object mapped at `0x08000000` and again at `0x28000000`. `alias/main.c` tests that on
+the console. The result is not recorded yet.
+
 ## Open work
 
 1. Create the EGL context in the loader and implement `getProcAddress`.
