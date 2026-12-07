@@ -80,6 +80,28 @@ static void startLibraries(const struct HostApi *host) {
     }
 }
 
+#ifdef FREQUENCY_GAME
+int SwitchForwardStart(const struct HostApi *host);
+int main(int argc, char **argv);
+
+static int payloadMain(const struct HostApi *host) {
+    if (!startRuntime(host)) {
+        host->report("arranque: MAL", 0);
+        return 0;
+    }
+    startLibraries(host);
+    codeHeapStart(host);
+    if (!SwitchForwardStart(host)) {
+        host->report("SDL: MAL", 0);
+        return 0;
+    }
+    char name[] = "frequency";
+    char *arguments[] = {name, NULL};
+    int status = main(1, arguments);
+    host->report("el juego termina", status);
+    return status == 0;
+}
+#else
 static int payloadMain(const struct HostApi *host) {
     host->report("memoria baja MB", (long)(host->heapSize >> 20));
     if (!heapWorks(host)) {
@@ -144,6 +166,7 @@ static int payloadMain(const struct HostApi *host) {
     host->report(found ? "es FreQuency USA: SI" : "es FreQuency USA: NO", found);
     return found;
 }
+#endif
 
 __attribute__((section(".header"), used)) static const struct PayloadHeader header = {
     payloadMain, dataStart, imageEnd, stack + sizeof(stack),

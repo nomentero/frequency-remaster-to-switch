@@ -1,0 +1,77 @@
+name: 'Switch game build'
+'on':
+  push:
+    branches:
+      - 'switch-prueba'
+    paths:
+      - '.github/workflows/switch-juego.yml'
+      - 'switch/**'
+      - 'cmake/**'
+      - '**/CMakeLists.txt'
+      - 'host/**'
+      - 'src/**'
+      - 'sce/**'
+  workflow_dispatch:
+permissions:
+  contents: 'read'
+jobs:
+  build:
+    name: 'Build the game'
+    runs-on: 'ubuntu-latest'
+    container: 'devkitpro/devkita64:latest'
+    steps:
+      - uses: 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
+        with:
+          persist-credentials: false
+      - name: 'Compile the game'
+        run: |
+          export PATH="/opt/devkitpro/devkitA64/bin:/opt/devkitpro/tools/bin:$PATH"
+          mkdir -p out
+          cmake -S . -B out/game -DCMAKE_TOOLCHAIN_FILE="$PWD/switch/toolchain.cmake" \
+            -DRESONANCE_HOST=ON -DRESONANCE_PS2GFX=ON -DCMAKE_BUILD_TYPE=Release \
+            > out/configure.log 2>&1 || { tail -30 out/configure.log; exit 1; }
+          cmake --build out/game --target resonance_host --parallel 4 > out/build.log 2>&1 \
+            || { grep -E 'error|undefined reference' out/build.log | sed -E 's/^.*(error:|undefined reference to)/\1/' | sort -u | head -80; exit 1; }
+          ls -l out/game/host/resonance_host
+      - name: 'Make the program for the console'
+        run: |
+          export PATH="/opt/devkitpro/devkitA64/bin:/opt/devkitpro/tools/bin:$PATH"
+          libnx=/opt/devkitpro/libnx
+          source=switch/loader
+          elf=out/game/host/resonance_host
+          aarch64-none-elf-readelf -S -W "$elf" | head -40
+          aarch64-none-elf-objcopy -O binary -j .text "$elf" out/code.bin
+          aarch64-none-elf-objcopy -O binary -R .text -R .bss -R .tbss "$elf" out/data.bin
+          ls -l out/code.bin out/data.bin
+          sed 's/.*/{"&", (void *)\&&},/' switch/forward.txt > out/sdl_table.inc
+          sdl_flags=$(/opt/devkitpro/portlibs/switch/bin/sdl2-config --cflags --libs)
+          aarch64-none-elf-gcc -march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE \
+            -O2 -Wall -D__SWITCH__ -DFREQUENCY_GAME -I"$libnx/include" -Iout -Wa,-Iout \
+            "$source/main.c" "$source/threads.c" "$source/glue.S" $sdl_flags \
+            -specs="$libnx/switch.specs" -L"$libnx/lib" -lnx -o out/game.elf
+          nacptool --create 'Frequency juego' 'nomentero' '0.1' out/game.nacp
+          elf2nro out/game.elf out/frequency-juego.nro --nacp=out/game.nacp
+      - uses: 'actions/upload-artifact@v4'
+        with:
+          if-no-files-found: 'error'
+          name: 'frequency-juego'
+          path: 'out/frequency-juego.nro'
+  publish:
+    name: 'Publish the download'
+    needs: 'build'
+    runs-on: 'ubuntu-latest'
+    permissions:
+      contents: 'write'
+    steps:
+      - uses: 'actions/download-artifact@v4'
+        with:
+          name: 'frequency-juego'
+          path: 'out'
+      - name: 'Upload to the pruebas release'
+        env:
+          GH_TOKEN: '${{ github.token }}'
+          GH_REPO: '${{ github.repository }}'
+        run: |
+          gh release view pruebas > /dev/null 2>&1 || gh release create pruebas \
+            --title 'Pruebas para la Switch' --notes 'Ultimos archivos de prueba.' --prerelease
+          gh release upload pruebas out/*.nro --clobber

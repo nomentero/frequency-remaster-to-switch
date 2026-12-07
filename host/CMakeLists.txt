@@ -105,7 +105,41 @@ if(NINTENDO_SWITCH)
   list(REMOVE_ITEM HOST_SOURCES core/heap.c core/logs.cpp net/online.cpp)
   set_property(TARGET resonance_host PROPERTY SOURCES ${HOST_SOURCES} switch/gl.cpp
                                                    switch/libc.cpp switch/logs.cpp
-                                                   switch/online.cpp switch/services.cpp)
+                                                   switch/online.cpp switch/services.cpp
+                                                   switch/forward.cpp)
+
+  # The program is the payload of switch/loader. It links as one static image with no libnx, and
+  # SDL2 stays in the loader: the game calls it through stubs.
+  file(STRINGS "${CMAKE_SOURCE_DIR}/switch/forward.txt" FORWARDED)
+  list(LENGTH FORWARDED FORWARDED_COUNT)
+  set(FORWARD_ASM "    .bss\n    .balign 8\n    .global forwardTable\nforwardTable:\n")
+  string(APPEND FORWARD_ASM "    .skip ${FORWARDED_COUNT} * 8\n    .text\n    .set forwardIndex, 0\n")
+  string(APPEND FORWARD_ASM "    .macro FORWARD name\n    .global \\name\n    .type \\name, %function\n")
+  string(APPEND FORWARD_ASM "\\name:\n    adrp x16, forwardTable\n")
+  string(APPEND FORWARD_ASM "    add x16, x16, :lo12:forwardTable\n")
+  string(APPEND FORWARD_ASM "    ldr x16, [x16, #(forwardIndex * 8)]\n    br x16\n")
+  string(APPEND FORWARD_ASM "    .set forwardIndex, forwardIndex + 1\n    .endm\n")
+  set(FORWARD_NAMES "")
+  foreach(name IN LISTS FORWARDED)
+    string(APPEND FORWARD_ASM "    FORWARD ${name}\n")
+    string(APPEND FORWARD_NAMES "\"${name}\",\n")
+  endforeach()
+  file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/forward.S" "${FORWARD_ASM}")
+  file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/forward_names.inc" "${FORWARD_NAMES}")
+  target_include_directories(resonance_host PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+  target_sources(
+    resonance_host
+    PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/forward.S"
+            "${CMAKE_SOURCE_DIR}/switch/loader/payload.c"
+            "${CMAKE_SOURCE_DIR}/switch/loader/runtime.c"
+            "${CMAKE_SOURCE_DIR}/switch/loader/codeheap.c")
+  set_source_files_properties("${CMAKE_SOURCE_DIR}/switch/loader/payload.c"
+                              PROPERTIES COMPILE_DEFINITIONS FREQUENCY_GAME)
+  target_link_options(
+    resonance_host PRIVATE -nostdlib -static -no-pie -Wl,--gc-sections -Wl,--build-id=none
+    "-Wl,-T,${CMAKE_SOURCE_DIR}/switch/loader/payload.ld")
+  target_link_libraries(resonance_host PRIVATE -Wl,--start-group -lstdc++ -lc -lm -lgcc -lsysbase
+                                               -Wl,--end-group)
 endif()
 
 if(PS5)
@@ -133,11 +167,21 @@ else()
 endif()
 
 # The OpenGL backend in host/gfx draws through libps2gfx (Play!, BSD-2) in an SDL2 window.
-find_package(SDL2 QUIET)
+if(NINTENDO_SWITCH)
+  # The loader links SDL2. The game takes the types and the constants from its headers.
+  add_library(SDL2::SDL2 INTERFACE IMPORTED)
+  set_target_properties(SDL2::SDL2 PROPERTIES INTERFACE_INCLUDE_DIRECTORIES
+                                              "/opt/devkitpro/portlibs/switch/include/SDL2")
+  set(SDL2_FOUND TRUE)
+else()
+  find_package(SDL2 QUIET)
+endif()
 option(RESONANCE_PS2GFX "Draw with host/gfx (OpenGL and SDL2) instead of the null backend"
        ${SDL2_FOUND})
 if(RESONANCE_PS2GFX)
-  find_package(SDL2 REQUIRED)
+  if(NOT NINTENDO_SWITCH)
+    find_package(SDL2 REQUIRED)
+  endif()
   add_subdirectory(gfx/ps2gfx)
   target_sources(resonance_host PRIVATE gfx/gfx.cpp)
   target_link_libraries(resonance_host PRIVATE ps2gfx SDL2::SDL2)
@@ -153,7 +197,9 @@ endif()
 
 # Sound: the game's own driver on Play!'s SPU2, out through SDL2 (host/audio). It needs SDL2 and the
 # Framework libps2gfx vendors, whichever backend draws.
-find_package(SDL2 REQUIRED)
+if(NOT NINTENDO_SWITCH)
+  find_package(SDL2 REQUIRED)
+endif()
 if(NOT TARGET ps2gfx)
   add_subdirectory(gfx/ps2gfx)
 endif()

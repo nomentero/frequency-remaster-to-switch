@@ -9,7 +9,7 @@ set(CMAKE_CXX_COMPILER ${devkitpro}/devkitA64/bin/aarch64-none-elf-g++)
 set(CMAKE_ASM_COMPILER ${devkitpro}/devkitA64/bin/aarch64-none-elf-gcc)
 set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
 
-set(flags "-march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -ftls-model=local-exec")
+set(flags "-march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -ftls-model=local-exec -fno-pie -ffunction-sections -fdata-sections")
 string(APPEND flags " -D__SWITCH__ -D_GNU_SOURCE -isystem ${devkitpro}/libnx/include")
 set(CMAKE_C_FLAGS_INIT "${flags}")
 set(CMAKE_CXX_FLAGS_INIT "${flags}")

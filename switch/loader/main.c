@@ -120,6 +120,26 @@ static void unmapFixedMemory(void) {
     }
 }
 
+#ifdef FREQUENCY_GAME
+#include <SDL.h>
+
+static const struct {
+    const char *name;
+    void *address;
+} sdlFunctions[] = {
+#include "sdl_table.inc"
+};
+
+static void *getProcAddress(const char *name) {
+    for (size_t index = 0; index < sizeof(sdlFunctions) / sizeof(sdlFunctions[0]); index++) {
+        if (strcmp(sdlFunctions[index].name, name) == 0) {
+            return sdlFunctions[index].address;
+        }
+    }
+    return SDL_GL_GetProcAddress(name);
+}
+#endif
+
 static void randomBytes(void *buffer, size_t size) {
     csrngGetRandomBytes(buffer, size);
 }
@@ -175,6 +195,10 @@ static void load(void) {
         addCodeRegion(&host);
         host.mapFixedMemory = mapFixedMemory;
         host.randomBytes = randomBytes;
+#ifdef FREQUENCY_GAME
+        SDL_SetMainReady();
+        host.getProcAddress = getProcAddress;
+#endif
         printf("datos %zu KB, memoria baja %zu MB\n", imageSize >> 10, heapSize >> 20);
         consoleUpdate(NULL);
         int passed = callOnStack((void *)header.entry, &host, header.stackTop);
