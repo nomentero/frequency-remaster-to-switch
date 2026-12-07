@@ -140,6 +140,14 @@ if(NINTENDO_SWITCH)
     "-Wl,-T,${CMAKE_SOURCE_DIR}/switch/loader/payload.ld")
   target_link_libraries(resonance_host PRIVATE -Wl,--start-group -lstdc++ -lc -lm -lgcc -lsysbase
                                                -Wl,--end-group)
+  # The game's gzip inflate() apart from zlib's.
+  target_compile_definitions(resonance_os PRIVATE inflate=GzipInflate)
+  # Some portlibs list libnx, which the payload does not link. An empty archive satisfies -lnx, and
+  # any libnx function that is really called shows up as an undefined symbol.
+  add_library(nx STATIC "${CMAKE_SOURCE_DIR}/switch/empty.c")
+  set_target_properties(nx PROPERTIES ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/stub")
+  add_dependencies(resonance_host nx)
+  target_link_directories(resonance_host PRIVATE "${CMAKE_BINARY_DIR}/stub")
 endif()
 
 if(PS5)
