@@ -50,6 +50,10 @@ jobs:
             "$source/main.c" "$source/threads.c" "$source/glue.S" \
             -specs="$libnx/switch.specs" -L"$libnx/lib" $sdl_flags -lnx -lm -o out/game.elf 2>&1 | grep -oE "(undefined reference to|multiple definition of) .*" | sort | uniq -c | sort -rn | head -40 | cut -c1-160; test -f out/game.elf
           aarch64-none-elf-nm -n out/game/host/resonance_host > out/frequency-juego.symbols
+          echo 'INSPECT text at 0x80352cd'
+          aarch64-none-elf-objdump -s --start-address=0x8035280 --stop-address=0x8035340 "$elf" | tail -n +4
+          echo 'INSPECT code at the fault'
+          aarch64-none-elf-objdump -d --start-address=0x20bc5dd0 --stop-address=0x20bc5e60 "$elf" | tail -n +7
           nacptool --create 'Frequency juego' 'nomentero' '0.1' out/game.nacp
           elf2nro out/game.elf out/frequency-juego.nro --nacp=out/game.nacp
       - uses: 'actions/upload-artifact@v4'
