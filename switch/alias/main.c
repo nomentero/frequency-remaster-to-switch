@@ -1,3 +1,6 @@
+#ifndef BUILD_NUMBER
+#define BUILD_NUMBER 0
+#endif
 #include <stdbool.h>
 #include <malloc.h>
 #include <stdio.h>
@@ -86,7 +89,7 @@ int main(void) {
     PadState pad;
     padInitializeDefault(&pad);
 
-    printf("Prueba de zona 08000000. Haz una foto.\n");
+    printf("Prueba de zona 08000000, version %d. Haz una foto.\n", BUILD_NUMBER);
     region("alias", InfoType_AliasRegionAddress, InfoType_AliasRegionSize);
     region("aslr", InfoType_AslrRegionAddress, InfoType_AslrRegionSize);
     region("heap", InfoType_HeapRegionAddress, InfoType_HeapRegionSize);

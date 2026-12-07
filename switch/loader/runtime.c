@@ -33,8 +33,10 @@ struct TlsSlot {
 struct TlsSlot tlsSlots[kMaximumThreads];
 
 extern const char tlsImage[];
-extern const char tlsImageSize[];
-extern const char tlsSize[];
+extern const char tlsImageEnd[];
+extern const char tlsEnd[];
+#define tlsImageSize ((size_t)(tlsImageEnd - tlsImage))
+#define tlsSize ((size_t)(tlsEnd - tlsImage))
 
 static const struct HostApi *host;
 static uint32_t slotsLock;
@@ -79,8 +81,8 @@ static void setSlot(uintptr_t oldKey, uintptr_t newKey, char *tls) {
 }
 
 static void prepareTls(char *tls) {
-    memset(tls, 0, (size_t)tlsSize);
-    memcpy(tls, tlsImage, (size_t)tlsImageSize);
+    memset(tls, 0, tlsSize);
+    memcpy(tls, tlsImage, tlsImageSize);
 }
 
 const struct HostApi *SwitchHostApi(void) {
@@ -119,9 +121,10 @@ int startRuntime(const struct HostApi *api) {
     host = api;
     devoptab_list[STD_OUT] = &consoleDevice;
     devoptab_list[STD_ERR] = &consoleDevice;
-    if ((size_t)tlsSize > sizeof(mainTls)) {
+    if (tlsSize > sizeof(mainTls)) {
         return 0;
     }
+    host->report("tamano de TLS", (long)tlsSize);
     prepareTls(mainTls);
     setSlot(0, threadKey(), mainTls);
     return 1;
@@ -200,7 +203,7 @@ int __syscall_thread_create(struct __pthread_t **result, void *(*function)(void 
     if (stack == NULL) {
         stack = thread->ownedStack = memalign(16, stackSize);
     }
-    thread->tls = memalign(kTlsAlignment, (size_t)tlsSize);
+    thread->tls = memalign(kTlsAlignment, tlsSize + kTlsAlignment);
     if (stack != NULL && thread->tls != NULL) {
         prepareTls(thread->tls);
         _REENT_INIT_PTR(&thread->reent);

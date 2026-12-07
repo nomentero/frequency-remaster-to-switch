@@ -26,6 +26,10 @@ static const char *const kDiscPaths[] = {
 static FILE *disc = NULL;
 static Jit jit;
 
+#ifndef BUILD_NUMBER
+#define BUILD_NUMBER 0
+#endif
+
 static void report(const char *text, long value) {
     printf("  %s (%ld)\n", text, value);
     consoleUpdate(NULL);
@@ -266,7 +270,7 @@ int main(void) {
     PadState pad;
     padInitializeDefault(&pad);
 
-    printf("Prueba de memoria de codigo.\n\n");
+    printf("Prueba de memoria de codigo. Version %d\n\n", BUILD_NUMBER);
     consoleUpdate(NULL);
     if (envGetOwnProcessHandle() != INVALID_HANDLE && envIsSyscallHinted(0x73) &&
         envIsSyscallHinted(0x77) && envIsSyscallHinted(0x78)) {
