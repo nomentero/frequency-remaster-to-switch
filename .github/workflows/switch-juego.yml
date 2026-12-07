@@ -31,7 +31,7 @@ jobs:
             -DRESONANCE_HOST=ON -DRESONANCE_PS2GFX=ON -DCMAKE_BUILD_TYPE=Release \
             > out/configure.log 2>&1 || { tail -30 out/configure.log; exit 1; }
           cmake --build out/game --target resonance_host --parallel 4 > out/build.log 2>&1 \
-            || { grep -E 'error|undefined reference' out/build.log | sed -E 's/^.*(error:|undefined reference to)/\1/' | sort -u | head -80; exit 1; }
+            || { grep -vE '^\[ *[0-9]+%\]' out/build.log | tail -70 | cut -c1-300; exit 1; }
           ls -l out/game/host/resonance_host
       - name: 'Make the program for the console'
         run: |
