@@ -43,3 +43,27 @@ int HostOnlineReceive(void *, int, int *) {
     return 0;
 }
 }
+
+extern "C" {
+
+void HostBoardStart(void) {
+}
+
+int HostBoardCodeChanged(void) {
+    return 0;
+}
+
+int HostBoardStatus(char *pszRank, int nCapacity) {
+    if (nCapacity > 0) {
+        pszRank[0] = '\0';
+    }
+    return 0;
+}
+
+void HostBoardBest(const char *, int, int, const char *) {
+}
+
+int HostBoardSelfTest(void) {
+    return 0;
+}
+}

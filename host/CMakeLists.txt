@@ -103,7 +103,8 @@ endif()
 if(NINTENDO_SWITCH)
   get_target_property(HOST_SOURCES resonance_host SOURCES)
   list(REMOVE_ITEM HOST_SOURCES core/heap.c core/logs.cpp net/online.cpp)
-  set_property(TARGET resonance_host PROPERTY SOURCES ${HOST_SOURCES} switch/logs.cpp
+  set_property(TARGET resonance_host PROPERTY SOURCES ${HOST_SOURCES} switch/gl.cpp
+                                                   switch/libc.cpp switch/logs.cpp
                                                    switch/online.cpp switch/services.cpp)
 endif()
 
