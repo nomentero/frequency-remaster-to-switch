@@ -14,7 +14,11 @@
 #include <string.h>
 #include <string>
 #include <sys/stat.h>
+#ifdef __SWITCH__
+#include <reent.h>
+#else
 #include <sys/syscall.h>
+#endif
 #include <time.h>
 #include <unistd.h>
 
@@ -230,7 +234,11 @@ int sceMcClose(int nFile) {
     if (pFile == nullptr) {
         return Finish(sceMcFuncNoClose, sceMcResDeniedPermit);
     }
+#ifdef __SWITCH__
+    _close_r(_REENT, pFile->nDescriptor);
+#else
     syscall(SYS_close, pFile->nDescriptor);
+#endif
     pFile->nDescriptor = 0;
     return Finish(sceMcFuncNoClose, sceMcResSucceed);
 }

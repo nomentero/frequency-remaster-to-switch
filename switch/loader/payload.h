@@ -47,6 +47,10 @@ struct HostApi {
     void (*commitCode)(size_t offset, size_t size);
     /** Returns the address of a function of the video driver, or NULL. */
     void *(*getProcAddress)(const char *name);
+    /** Maps zeroed, writable memory at a fixed address, for the registers of the console. */
+    /** Fills the buffer with random bytes. */
+    void (*randomBytes)(void *buffer, size_t size);
+    int (*mapFixedMemory)(unsigned long address, size_t size);
 };
 
 /** Adds the lock and thread services, on the loader side. */

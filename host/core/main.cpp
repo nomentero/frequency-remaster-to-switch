@@ -4,8 +4,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef __SWITCH__
+#include <reent.h>
+#else
 #include <sys/mman.h>
 #include <sys/syscall.h>
+#endif
 #include <unistd.h>
 
 #include <exception>
@@ -56,15 +60,20 @@ uintptr_t g_heapBreak = 0;
 // Reports a failure that leaves no usable memory. It allocates nothing, because it may run inside
 // the allocator.
 [[noreturn]] void Die(const char *pszMessage) {
+#ifdef __SWITCH__
+    _write_r(_REENT, STDERR_FILENO, pszMessage, strlen(pszMessage));
+#else
     syscall(SYS_write, STDERR_FILENO, pszMessage, strlen(pszMessage));
+#endif
     _exit(70);
 }
 
-#ifdef __PROSPERO__
+#if defined(__PROSPERO__) || defined(__SWITCH__)
 extern "C" int HostMapGameMemory(uintptr_t nBase, size_t nSize, const void *pContents, int bAlias);
 extern "C" void HostStartTitle(void); // host/ps5/ps5.c: the log's pipe and the crash report
 #endif
 
+#ifndef __SWITCH__
 // Maps nSize bytes of one shared memory object at nBase and again at the uncached alias above it.
 // With pContents, the object takes the bytes at pContents and replaces the mapping at nBase.
 void MapAliased(uintptr_t nBase, size_t nSize, const void *pContents) {
@@ -92,6 +101,8 @@ void MapAliased(uintptr_t nBase, size_t nSize, const void *pContents) {
 #endif
 }
 
+#endif
+
 bool IsLow(const void *pAddress) {
     return reinterpret_cast<uintptr_t>(pAddress) < kHostDmaLimit;
 }
@@ -106,6 +117,7 @@ void Expect(bool bHolds, const char *pszWhat) {
 // Maps the scratchpad, and gives the static data its uncached alias. The data is copied into the
 // shared object while this thread is the only one.
 void MapEmotionEngineMemory() {
+#ifndef __SWITCH__
     const uintptr_t nDataStart = reinterpret_cast<uintptr_t>(__data_start) & ~(kPageSize - 1);
     const uintptr_t nDataEnd =
         (reinterpret_cast<uintptr_t>(_end) + kPageSize - 1) & ~(kPageSize - 1);
@@ -113,9 +125,10 @@ void MapEmotionEngineMemory() {
         Die("host: the static data reaches the heap\n");
     }
     MapAliased(nDataStart, nDataEnd - nDataStart, reinterpret_cast<const void *>(nDataStart));
+#endif
 
     void *pScratchpad = reinterpret_cast<void *>(kHostScratchpad);
-#ifdef __PROSPERO__
+#if defined(__PROSPERO__) || defined(__SWITCH__)
     if (HostMapGameMemory(kHostScratchpad, kHostScratchpadSize, nullptr, 0) != 0) {
         Die("host: the scratchpad address is taken\n");
     }
@@ -201,6 +214,7 @@ void *RunGame(void *pSelfTest) {
 
 } // namespace
 
+#ifndef __SWITCH__
 // The heap's MORECORE for host/core/dlmalloc.c, which calls it under the allocator lock. The heap
 // only grows, as the Emotion Engine's does.
 extern "C" void *HostMoreCore(ptrdiff_t nIncrement) {
@@ -215,6 +229,8 @@ extern "C" void *HostMoreCore(ptrdiff_t nIncrement) {
     g_heapBreak += static_cast<uintptr_t>(nIncrement);
     return pPrevious;
 }
+
+#endif
 
 extern "C" void PyErr_Print(); // src/script: an uncaught Py::Exception's Python error
 

@@ -24,7 +24,7 @@
 #include <dirent.h>
 #include <netdb.h>
 #include <netinet/in.h>
-#include <openssl/rand.h>
+#include "random.h"
 #include <poll.h>
 #include <ucontext.h>
 
@@ -459,9 +459,7 @@ std::string Topic() {
         return bValid ? topic : "";
     }
     unsigned char abRandom[8];
-    if (RAND_bytes(abRandom, sizeof(abRandom)) != 1) {
-        return "";
-    }
+    HostRandomBytes(abRandom, sizeof(abRandom));
     std::string topic = "frequency-";
     for (unsigned char c : abRandom) {
         topic += "0123456789abcdef"[c >> 4];

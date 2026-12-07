@@ -7,9 +7,13 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#ifndef __SWITCH__
 #include <sys/mman.h>
+#endif
 #include <sys/stat.h>
+#ifndef __SWITCH__
 #include <sys/syscall.h>
+#endif
 #include <sys/types.h>
 #include <unistd.h>
 
@@ -80,6 +84,23 @@ extern "C" FILE *fopen(const char *pszPath, const char *pszMode) {
             reinterpret_cast<void *>(static_cast<intptr_t>(nFile)), pszMode, functions);
     }
 
+#ifdef __SWITCH__
+    // The console has no memory file object, so a stream to read is a memory stream. Its block is
+    // never freed, as fclose() does not own it, and fileno() fails on it.
+    const off_t nLength = _lseek(nFile, 0, SEEK_END);
+    char *pCopy = nLength >= 0 && _lseek(nFile, 0, SEEK_SET) == 0
+                      ? static_cast<char *>(malloc(static_cast<size_t>(nLength) + 1))
+                      : nullptr;
+    FILE *pStream = nullptr;
+    if (pCopy != nullptr) {
+        const ssize_t nCount = read(nFile, pCopy, static_cast<size_t>(nLength));
+        pStream = nCount == nLength ? fmemopen(pCopy, static_cast<size_t>(nLength), pszMode)
+                                    : nullptr;
+    }
+    close(nFile);
+    return pStream;
+#endif
+
     // A stream to read is a copy of the file in a memory file, so that fileno() and fstat() work
     // on it as Python's import expects. ponytail: the open copies the whole file, which suits the
     // scripts and tables the game reads this way; a large file would want a streamed copy.
@@ -113,7 +134,11 @@ extern "C" FILE *fopen(const char *pszPath, const char *pszMode) {
     }
     FILE *pFile = nCopy >= 0 ? fdopen(nCopy, pszMode) : nullptr;
     if (pFile == nullptr && nCopy >= 0) {
+#ifdef __SWITCH__
+        _close_r(_REENT, nCopy);
+#else
         syscall(SYS_close, nCopy);
+#endif
     }
     return pFile;
 }

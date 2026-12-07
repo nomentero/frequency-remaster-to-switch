@@ -19,7 +19,7 @@
 #include <time.h>
 #include <vector>
 
-#include <openssl/rand.h>
+#include "../core/random.h"
 
 #include "app/playsound.h"
 #include "gfx/hostframe.h"
@@ -185,7 +185,7 @@ bool ParseCode(const char *pszCode, int anWords[kCodeWords]) {
 void LoadCode(const char *pszKey) {
     if (!ParseCode(getenv(pszKey), g_page.anWords)) {
         unsigned char abRandom[kCodeWords];
-        RAND_bytes(abRandom, sizeof(abRandom));
+        HostRandomBytes(abRandom, sizeof(abRandom));
         for (int i = 0; i < kCodeWords; ++i) {
             g_page.anWords[i] = abRandom[i] % kWordCount;
         }

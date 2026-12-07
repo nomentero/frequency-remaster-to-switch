@@ -12,10 +12,12 @@ extern const u8 dataStart[];
 extern const u8 dataEnd[];
 int callOnStack(void *entry, void *argument, void *stackTop);
 
-/* Code runs at kCodeBase. Data, constants, the heap, and the stacks fill the range below it, which
-   is where the game's 28 bit DMA addresses reach. */
-static const u64 kCodeBase = 0x10000000ULL;
+/* Code runs at kCodeBase. Data, constants, the heap, and the stacks fill the range from kDataBase
+   to kDataLimit, which is where the game's 28 bit DMA addresses reach. The registers of the
+   console start at kDataLimit. */
+static const u64 kCodeBase = 0x20000000ULL;
 static const u64 kDataBase = 0x08000000ULL;
+static const u64 kDataLimit = 0x10000000ULL;
 static const char *const kDiscPaths[] = {
     "sdmc:/switch/frequency/disc.iso",
     "sdmc:/switch/frequency/disc.bin",
@@ -75,6 +77,53 @@ static void addCodeRegion(struct HostApi *host) {
     host->codeSize = kCodeSize;
 }
 
+struct FixedMap {
+    u64 address;
+    u8 *source;
+    size_t size;
+};
+
+static struct FixedMap fixedMaps[8];
+static int fixedMapCount;
+
+static int mapFixedMemory(unsigned long address, size_t size) {
+    if (fixedMapCount == 8) {
+        return 0;
+    }
+    u8 *source = memalign(0x1000, size);
+    if (source == NULL) {
+        return 0;
+    }
+    memset(source, 0, size);
+    Handle process = envGetOwnProcessHandle();
+    if (R_FAILED(svcMapProcessCodeMemory(process, address, (u64)source, size))) {
+        free(source);
+        return 0;
+    }
+    if (R_FAILED(svcSetProcessMemoryPermission(process, address, size, Perm_Rw))) {
+        svcUnmapProcessCodeMemory(process, address, (u64)source, size);
+        free(source);
+        return 0;
+    }
+    fixedMaps[fixedMapCount++] = (struct FixedMap){address, source, size};
+    return 1;
+}
+
+static void unmapFixedMemory(void) {
+    Handle process = envGetOwnProcessHandle();
+    while (fixedMapCount > 0) {
+        struct FixedMap map = fixedMaps[--fixedMapCount];
+        if (R_SUCCEEDED(svcUnmapProcessCodeMemory(process, map.address, (u64)map.source,
+                                                  map.size))) {
+            free(map.source);
+        }
+    }
+}
+
+static void randomBytes(void *buffer, size_t size) {
+    csrngGetRandomBytes(buffer, size);
+}
+
 static void step(const char *label, Result result) {
     printf("%s: 0x%x\n", label, result);
     consoleUpdate(NULL);
@@ -84,9 +133,9 @@ static void load(void) {
     struct PayloadHeader header = *(const struct PayloadHeader *)codeStart;
     u64 end = (u64)header.end;
     size_t codeSize = (codeEnd - codeStart + 0xFFF) & ~(size_t)0xFFF;
-    size_t dataSize = kCodeBase - kDataBase;
+    size_t dataSize = kDataLimit - kDataBase;
     size_t imageSize = end - kDataBase;
-    if ((u64)header.dataStart != kDataBase || end >= kCodeBase - ((u64)16 << 20)) {
+    if ((u64)header.dataStart != kDataBase || end >= kDataLimit - ((u64)16 << 20)) {
         printf("la imagen no cabe: %llx\n", (unsigned long long)end);
         return;
     }
@@ -119,11 +168,13 @@ static void load(void) {
 
     if (R_SUCCEEDED(code) && R_SUCCEEDED(data)) {
         armICacheInvalidate((void *)kCodeBase, codeSize);
-        size_t heapSize = kCodeBase - end;
+        size_t heapSize = kDataLimit - end;
         struct HostApi host = {report, openDisc, readDisc, closeDisc, (unsigned char *)end,
                                heapSize};
         addThreadServices(&host);
         addCodeRegion(&host);
+        host.mapFixedMemory = mapFixedMemory;
+        host.randomBytes = randomBytes;
         printf("datos %zu KB, memoria baja %zu MB\n", imageSize >> 10, heapSize >> 20);
         consoleUpdate(NULL);
         int passed = callOnStack((void *)header.entry, &host, header.stackTop);
@@ -133,6 +184,7 @@ static void load(void) {
         }
     }
 
+    unmapFixedMemory();
     Result unmapCode = R_SUCCEEDED(mappedCode)
                            ? svcUnmapProcessCodeMemory(process, kCodeBase, (u64)codeSource, codeSize)
                            : 0;
@@ -148,6 +200,7 @@ static void load(void) {
 
 int main(void) {
     consoleInit(NULL);
+    csrngInitialize();
     padConfigureInput(1, HidNpadStyleSet_NpadStandard);
 
     PadState pad;

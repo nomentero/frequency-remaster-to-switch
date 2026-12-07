@@ -100,6 +100,12 @@ if(FREQ_VERSION)
 endif()
 
 # host/mpeg decodes the movies with libavcodec (FFmpeg, LGPL), linked dynamically.
+if(NINTENDO_SWITCH)
+  get_target_property(HOST_SOURCES resonance_host SOURCES)
+  list(REMOVE_ITEM HOST_SOURCES core/heap.c)
+  set_property(TARGET resonance_host PROPERTY SOURCES ${HOST_SOURCES} switch/services.cpp)
+endif()
+
 if(PS5)
   # The PS5 title: PacBrew's static FFmpeg and what it needs (host/ps5/link-title.sh finds each
   # -l name in the PacBrew sysroot) and the platform layer.

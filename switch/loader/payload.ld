@@ -1,5 +1,5 @@
 SECTIONS {
-    . = 0x10000000;
+    . = 0x20000000;
     .text : { KEEP(*(.header)) *(.text .text.*) *(.init) *(.fini) }
 
     . = 0x08000000;

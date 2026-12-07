@@ -83,6 +83,10 @@ static void prepareTls(char *tls) {
     memcpy(tls, tlsImage, (size_t)tlsImageSize);
 }
 
+const struct HostApi *SwitchHostApi(void) {
+    return host;
+}
+
 void *SwitchGetProcAddress(const char *name) {
     return host->getProcAddress == NULL ? NULL : host->getProcAddress(name);
 }

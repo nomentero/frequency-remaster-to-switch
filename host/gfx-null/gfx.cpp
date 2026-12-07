@@ -19,8 +19,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef __SWITCH__
+#include <reent.h>
+#else
 #include <sys/mman.h>
 #include <sys/syscall.h>
+#endif
 #include <time.h>
 #include <unistd.h>
 
@@ -156,7 +160,7 @@ volatile uint32_t &Register(uintptr_t nAddress) {
     return *reinterpret_cast<volatile uint32_t *>(nAddress);
 }
 
-#ifdef __PROSPERO__
+#if defined(__PROSPERO__) || defined(__SWITCH__)
 extern "C" int HostMapGameMemory(uintptr_t nBase, size_t nSize, const void *pContents, int bAlias);
 #endif
 
@@ -168,7 +172,7 @@ __attribute__((constructor)) void MapRegisterPages() {
     } aPages[] = {{kIoRegisters, kIoRegistersSize}, {kGsRegisters, kGsRegistersSize}};
     for (const auto &page : aPages) {
         void *pAddress = reinterpret_cast<void *>(page.nBase);
-#ifdef __PROSPERO__ // host/ps5/ps5.c
+#if defined(__PROSPERO__) || defined(__SWITCH__) // host/ps5/ps5.c
         if (HostMapGameMemory(page.nBase, page.nSize, nullptr, 0) != 0) {
 #else
         if (mmap(pAddress,
@@ -179,7 +183,11 @@ __attribute__((constructor)) void MapRegisterPages() {
                  0) != pAddress) {
 #endif
             static const char kMessage[] = "host: the hardware register range is taken\n";
+#ifdef __SWITCH__
+            _write_r(_REENT, STDERR_FILENO, kMessage, sizeof(kMessage) - 1);
+#else
             syscall(SYS_write, STDERR_FILENO, kMessage, sizeof(kMessage) - 1);
+#endif
             _exit(70);
         }
     }
