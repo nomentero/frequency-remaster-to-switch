@@ -140,6 +140,42 @@ static void *getProcAddress(const char *name) {
 }
 #endif
 
+static char crashText[1200];
+static u8 exceptionStack[0x10000] __attribute__((aligned(16)));
+void *__nx_exception_stack = exceptionStack;
+u64 __nx_exception_stack_size = sizeof(exceptionStack);
+
+/* A fault anywhere in the process ends here, on a stack of its own. */
+void __libnx_exception_handler(ThreadExceptionDump *dump) {
+    int used = snprintf(crashText, sizeof(crashText),
+                        "FALLO tipo %u\npc %llx lr %llx sp %llx\ndireccion %llx esr %x\n",
+                        dump->error_desc, (unsigned long long)dump->pc.x,
+                        (unsigned long long)dump->lr.x, (unsigned long long)dump->sp.x,
+                        (unsigned long long)dump->far.x, dump->esr);
+    for (int index = 0; index < 29; index++) {
+        used += snprintf(crashText + used, sizeof(crashText) - used, "x%d=%llx%s", index,
+                         (unsigned long long)dump->cpu_gprs[index].x, index % 3 == 2 ? "\n" : " ");
+    }
+    FILE *file = fopen("sdmc:/switch/frequency/fallo.txt", "w");
+    if (file != NULL) {
+        fputs(crashText, file);
+        fclose(file);
+    }
+    printf("\n%s\n", crashText);
+    consoleUpdate(NULL);
+    PadState pad;
+    padInitializeDefault(&pad);
+    while (appletMainLoop()) {
+        padUpdate(&pad);
+        if (padGetButtonsDown(&pad) & HidNpadButton_Plus) {
+            break;
+        }
+        consoleUpdate(NULL);
+    }
+    consoleExit(NULL);
+    exit(1);
+}
+
 static void randomBytes(void *buffer, size_t size) {
     csrngGetRandomBytes(buffer, size);
 }
