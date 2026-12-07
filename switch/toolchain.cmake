@@ -20,3 +20,7 @@ set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
 set(CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
 set(CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
 set(ENV{PKG_CONFIG_LIBDIR} ${devkitpro}/portlibs/switch/lib/pkgconfig)
+
+set(libraries "-Wl,--start-group -lstdc++ -lc -lm -lgcc -lsysbase -Wl,--end-group")
+set(CMAKE_C_STANDARD_LIBRARIES_INIT "${libraries}")
+set(CMAKE_CXX_STANDARD_LIBRARIES_INIT "${libraries}")

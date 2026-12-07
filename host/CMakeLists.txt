@@ -106,7 +106,7 @@ if(NINTENDO_SWITCH)
   set_property(TARGET resonance_host PROPERTY SOURCES ${HOST_SOURCES} switch/gl.cpp
                                                    switch/libc.cpp switch/logs.cpp
                                                    switch/online.cpp switch/services.cpp
-                                                   switch/forward.cpp)
+                                                   switch/forward.cpp switch/libnx.cpp)
 
   # The program is the payload of switch/loader. It links as one static image with no libnx, and
   # SDL2 stays in the loader: the game calls it through stubs.
@@ -132,14 +132,13 @@ if(NINTENDO_SWITCH)
     PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/forward.S"
             "${CMAKE_SOURCE_DIR}/switch/loader/payload.c"
             "${CMAKE_SOURCE_DIR}/switch/loader/runtime.c"
-            "${CMAKE_SOURCE_DIR}/switch/loader/codeheap.c")
+            "${CMAKE_SOURCE_DIR}/switch/loader/codeheap.c"
+            "${CMAKE_SOURCE_DIR}/switch/loader/syscalls.S")
   set_source_files_properties("${CMAKE_SOURCE_DIR}/switch/loader/payload.c"
                               PROPERTIES COMPILE_DEFINITIONS FREQUENCY_GAME)
   target_link_options(
     resonance_host PRIVATE -nostdlib -static -no-pie -Wl,--gc-sections -Wl,--build-id=none
     "-Wl,-T,${CMAKE_SOURCE_DIR}/switch/loader/payload.ld")
-  target_link_libraries(resonance_host PRIVATE -Wl,--start-group -lstdc++ -lc -lm -lgcc -lsysbase
-                                               -Wl,--end-group)
   # The game's gzip inflate() apart from zlib's.
   target_compile_definitions(resonance_os PRIVATE inflate=GzipInflate)
   # Some portlibs list libnx, which the payload does not link. An empty archive satisfies -lnx, and
