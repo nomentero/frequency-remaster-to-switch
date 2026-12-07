@@ -34,22 +34,23 @@ The probe leaves out the include paths of several libraries. By symbol name, the
 
 ## CMake build
 
-`probe.sh` now configures the project with `toolchain.cmake` and builds it with `make -k`.
-Configuring passes. GLEW now asks the loader for OpenGL functions through `HostApi.getProcAddress`,
-which the loader does not implement yet (it needs EGL). The vendored AArch64 back end and the Play!
-sources compile. The remaining first errors are in `host/core`, `host/io`, `host/net`, and
-`host/gfx-null`, which use `sys/mman.h`, `sys/syscall.h`, `dlfcn.h`, and OpenSSL. They are the Linux
-layer that the loader replaces on the Switch: low memory, threads, files, and the network. The build
-stops before the link.
+`probe.sh` configures the project with `toolchain.cmake` and builds it with `make -k`. Every source
+compiles now. The link of the host executable lacks 28 symbols. All of them are expected, because
+they belong to the payload build and not to this probe:
 
-## Generated code
+- `codeAllocate`, `codeCommit`, `codeRelease`, `codeWritable`, `SwitchHostApi`, and
+  `SwitchGetProcAddress` come from `switch/loader`.
+- `__argdata__`, `_DYNAMIC`, `__got_*`, `__tdata_*`, `__tls_*`, and `__relro_start` come from the
+  libnx start files, which `payload.ld` replaces.
+- `nir_*` and `spirv_to_nir` come from Mesa archives on the library path, which the payload does
+  not link.
 
-Play! compiles VU microcode at run time. The AArch64 back end comes from Play!-CodeGen, commit
-a5009f7. `loader/main.c` maps a 16 MiB code region with `jitCreate`, which gives a writable view
-and an executable view, and `loader/codeheap.c` allocates blocks in it.
-
-The loader test runs generated instructions and rewrites them. The tester reported that it passed
-on hardware. The vendored back end itself has not run on the console yet.
+The Switch replaces these parts of the Linux layer, in `host/switch/`: `services.cpp` (fixed
+memory for the registers and the scratchpad, random bytes, no second heap), `libc.cpp`
+(`posix_memalign`, `pread`, `pwrite`, `getpwuid`, `nftw`), `gl.cpp` (OpenGL 1.1 functions through
+the loader), `logs.cpp` (no crash report or upload), and `online.cpp` (no online play, no board).
+`io/stdio.cpp` opens scripts as memory streams, so `fileno()` fails on them. Python's import may
+need it.
 
 ## Address map of the game
 
@@ -80,8 +81,10 @@ game's source no longer adds the `0x20000000` alias on the Switch (`UNCACHED_SEG
 ## Open work
 
 1. Create the EGL context in the loader and implement `getProcAddress`.
-2. Replace the Linux layer of `host/core`, `host/io`, and `host/net` on the Switch.
-3. Fix the remaining compile and link failures.
+2. Link the host objects into the payload, with `runtime.c` and `payload.ld`, and call the game's
+   `main` from `payloadMain`.
+3. Register a file device in the payload that forwards `open`, `read`, `write`, `close`, `lseek`,
+   `stat`, `mkdir`, `unlink`, `rename`, and directory calls to the loader, which has the SD card.
 4. Create the game threads without detached thread support, and with the stacks of `host/kernel`.
-5. Run it inside `loader/`, with graphics, audio, controller, and file services.
+5. Provide audio, controller, and window services from the loader.
 6. Measure the speed on the console.
