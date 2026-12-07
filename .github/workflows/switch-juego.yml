@@ -47,8 +47,8 @@ jobs:
           sdl_flags=$(/opt/devkitpro/portlibs/switch/bin/sdl2-config --cflags --libs)
           aarch64-none-elf-gcc -march=armv8-a+crc+crypto -mtune=cortex-a57 -mtp=soft -fPIE \
             -O2 -Wall -D__SWITCH__ -DFREQUENCY_GAME -I"$libnx/include" -Iout -Wa,-Iout \
-            "$source/main.c" "$source/threads.c" "$source/glue.S" $sdl_flags \
-            -specs="$libnx/switch.specs" -L"$libnx/lib" -lnx -o out/game.elf
+            "$source/main.c" "$source/threads.c" "$source/glue.S" \
+            -specs="$libnx/switch.specs" -L"$libnx/lib" $sdl_flags -lnx -lm -o out/game.elf 2>&1 | grep -oE "(undefined reference to|multiple definition of) .*" | sort | uniq -c | sort -rn | head -40 | cut -c1-160; test -f out/game.elf
           nacptool --create 'Frequency juego' 'nomentero' '0.1' out/game.nacp
           elf2nro out/game.elf out/frequency-juego.nro --nacp=out/game.nacp
       - uses: 'actions/upload-artifact@v4'
