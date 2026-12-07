@@ -102,8 +102,9 @@ endif()
 # host/mpeg decodes the movies with libavcodec (FFmpeg, LGPL), linked dynamically.
 if(NINTENDO_SWITCH)
   get_target_property(HOST_SOURCES resonance_host SOURCES)
-  list(REMOVE_ITEM HOST_SOURCES core/heap.c)
-  set_property(TARGET resonance_host PROPERTY SOURCES ${HOST_SOURCES} switch/services.cpp)
+  list(REMOVE_ITEM HOST_SOURCES core/heap.c core/logs.cpp net/online.cpp)
+  set_property(TARGET resonance_host PROPERTY SOURCES ${HOST_SOURCES} switch/logs.cpp
+                                                   switch/online.cpp switch/services.cpp)
 endif()
 
 if(PS5)

@@ -151,7 +151,18 @@ void AwaitTick(timespec &next, unsigned nTick) {
         next.tv_nsec -= 1000000000L;
         ++next.tv_sec;
     }
+#ifdef __SWITCH__
+    timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    const long long nRemaining = (next.tv_sec - now.tv_sec) * 1000000000LL + (next.tv_nsec - now.tv_nsec);
+    if (nRemaining > 0) {
+        const timespec interval = {static_cast<time_t>(nRemaining / 1000000000),
+                                   static_cast<long>(nRemaining % 1000000000)};
+        nanosleep(&interval, nullptr);
+    }
+#else
     clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &next, nullptr);
+#endif
 }
 
 sceDmaEnv g_dmaEnv;

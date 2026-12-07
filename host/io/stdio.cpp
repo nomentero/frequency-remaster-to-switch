@@ -6,6 +6,7 @@
 #include <fcntl.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #ifndef __SWITCH__
 #include <sys/mman.h>
@@ -45,7 +46,11 @@ ssize_t WriteCookie(void *pCookie, const char *pBuffer, size_t nLength) {
     return write(FileOf(pCookie), pBuffer, nLength);
 }
 
+#ifdef __SWITCH__
+int SeekCookie(void *pCookie, off_t *pllPosition, int nOrigin) {
+#else
 int SeekCookie(void *pCookie, off64_t *pllPosition, int nOrigin) {
+#endif
     const off_t nPosition = _lseek(FileOf(pCookie), *pllPosition, nOrigin);
     if (nPosition < 0) {
         return -1;
@@ -99,7 +104,7 @@ extern "C" FILE *fopen(const char *pszPath, const char *pszMode) {
     }
     close(nFile);
     return pStream;
-#endif
+#else
 
     // A stream to read is a copy of the file in a memory file, so that fileno() and fstat() work
     // on it as Python's import expects. ponytail: the open copies the whole file, which suits the
@@ -141,4 +146,5 @@ extern "C" FILE *fopen(const char *pszPath, const char *pszMode) {
 #endif
     }
     return pFile;
+#endif
 }
