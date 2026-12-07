@@ -23,3 +23,7 @@ echo 'PROBE: failing files'
 grep -E '(fatal )?error:' out/build.log | cut -d: -f1 | sed "s#^$PWD/##" | sort | uniq -c | head -60
 echo 'PROBE: link'
 grep -oE "undefined reference to \`[^']+'" out/build.log | sort -u | wc -l
+echo 'PROBE: undefined symbols'
+grep -oE "undefined reference to \`[^']+'" out/build.log | sed -E "s/undefined reference to \`//; s/'$//" | sort -u > out/undefined.txt
+wc -l < out/undefined.txt
+head -150 out/undefined.txt
