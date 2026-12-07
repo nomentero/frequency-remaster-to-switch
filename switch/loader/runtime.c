@@ -91,8 +91,34 @@ void *SwitchGetProcAddress(const char *name) {
     return host->getProcAddress == NULL ? NULL : host->getProcAddress(name);
 }
 
+static ssize_t consoleWrite(struct _reent *reent, void *file, const char *text, size_t size) {
+    static char line[96];
+    static size_t used;
+    (void)reent;
+    (void)file;
+    for (size_t index = 0; index < size; index++) {
+        if (text[index] == '\n' || used == sizeof(line) - 1) {
+            line[used] = '\0';
+            host->report(line, 0);
+            used = 0;
+        }
+        if (text[index] != '\n') {
+            line[used++] = text[index];
+        }
+    }
+    return (ssize_t)size;
+}
+
+static const devoptab_t consoleDevice = {
+    .name = "con",
+    .structSize = sizeof(devoptab_t),
+    .write_r = consoleWrite,
+};
+
 int startRuntime(const struct HostApi *api) {
     host = api;
+    devoptab_list[STD_OUT] = &consoleDevice;
+    devoptab_list[STD_ERR] = &consoleDevice;
     if ((size_t)tlsSize > sizeof(mainTls)) {
         return 0;
     }
