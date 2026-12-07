@@ -76,7 +76,7 @@ that shared memory can mirror.
 The loader now follows that map. `payload.ld` puts only the code at `0x10000000`. The constants,
 data, heap, and stacks fill `0x08000000` to `0x10000000`, one 128 MiB block of code memory. The
 game's source no longer adds the `0x20000000` alias on the Switch (`UNCACHED_SEG_BASE` in
-`sce/ee/include/eekernel.h` is zero there). The new layout has not run on hardware yet.
+`sce/ee/include/eekernel.h` is zero there). The tester reported that the new layout passed on hardware: 127 MB of low memory, the C and C++ libraries, threads, generated code, and the disc read all passed.
 
 ## Open work
 
