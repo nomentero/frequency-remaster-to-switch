@@ -35,3 +35,12 @@ int nvFenceWait() {
     return -1;
 }
 }
+
+// The Vulkan path of host/gfx is never taken on the console.
+extern "C" int SDL_Vulkan_GetInstanceExtensions(void *, unsigned *, const char **) {
+    return 0;
+}
+
+extern "C" int SDL_Vulkan_CreateSurface(void *, void *, void *) {
+    return 0;
+}

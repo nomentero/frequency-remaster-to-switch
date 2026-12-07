@@ -23,5 +23,6 @@ SECTIONS {
     . = ALIGN(0x1000);
     imageEnd = .;
     __end__ = .;
+    _end = .;
     /DISCARD/ : { *(.note*) *(.comment) }
 }
