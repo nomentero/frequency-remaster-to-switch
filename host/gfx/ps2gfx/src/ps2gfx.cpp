@@ -66,10 +66,14 @@ namespace
 	protected:
 		void InitializeImpl() override // on the GS thread
 		{
+			fprintf(stderr, "gs: thread running, making the context current\n");
 			if(g_cfg.make_current) g_cfg.make_current(g_cfg.user);
+			fprintf(stderr, "gs: context current, glewInit\n");
 			glewExperimental = GL_TRUE;
 			glewInit();
+			fprintf(stderr, "gs: glew ready, creating the renderer\n");
 			CGSH_OpenGL::InitializeImpl();
+			fprintf(stderr, "gs: renderer ready\n");
 		}
 		void PresentBackbuffer() override
 		{

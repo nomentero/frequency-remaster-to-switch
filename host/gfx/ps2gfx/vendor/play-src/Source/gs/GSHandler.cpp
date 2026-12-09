@@ -1,3 +1,4 @@
+#include <cstdio>
 #include <stdio.h>
 #include <string.h>
 #include <functional>
@@ -2177,6 +2178,7 @@ void CGSHandler::WriteToDelayedRegister(uint32 address, uint32 value, DELAYED_RE
 
 void CGSHandler::ThreadProc()
 {
+	fprintf(stderr, "gs: thread started\n");
 	while(!m_threadDone)
 	{
 		m_mailBox.WaitForCall();
