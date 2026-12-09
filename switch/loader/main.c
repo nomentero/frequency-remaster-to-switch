@@ -173,6 +173,25 @@ static void *getProcAddress(const char *name) {
 }
 #endif
 
+static FsFileSystem *cardSystem;
+
+/* Writes through the file system service directly, with no allocation, for use after a fault. */
+static void writeCardFile(const char *path, const char *text) {
+    if (cardSystem == NULL) {
+        return;
+    }
+    s64 size = (s64)strlen(text);
+    fsFsDeleteFile(cardSystem, path);
+    if (R_FAILED(fsFsCreateFile(cardSystem, path, size, 0))) {
+        return;
+    }
+    FsFile file;
+    if (R_SUCCEEDED(fsFsOpenFile(cardSystem, path, FsOpenMode_Write, &file))) {
+        fsFileWrite(&file, 0, text, (u64)size, FsWriteOption_Flush);
+        fsFileClose(&file);
+    }
+}
+
 static char crashText[1200];
 static u8 exceptionStack[0x10000] __attribute__((aligned(16)));
 void *__nx_exception_stack = exceptionStack;
@@ -189,24 +208,10 @@ void __libnx_exception_handler(ThreadExceptionDump *dump) {
         used += snprintf(crashText + used, sizeof(crashText) - used, "x%d=%llx%s", index,
                          (unsigned long long)dump->cpu_gprs[index].x, index % 3 == 2 ? "\n" : " ");
     }
-    FILE *file = fopen("sdmc:/switch/frequency/fallo.txt", "w");
-    if (file != NULL) {
-        fputs(crashText, file);
-        fclose(file);
+    writeCardFile("/switch/frequency/fallo.txt", crashText);
+    svcExitProcess();
+    for (;;) {
     }
-    printf("\n%s\n", crashText);
-    refresh();
-    PadState pad;
-    padInitializeDefault(&pad);
-    while (appletMainLoop()) {
-        padUpdate(&pad);
-        if (padGetButtonsDown(&pad) & HidNpadButton_Plus) {
-            break;
-        }
-        refresh();
-    }
-    consoleExit(NULL);
-    exit(1);
 }
 
 static void randomBytes(void *buffer, size_t size) {
@@ -310,6 +315,8 @@ static void watchExit(void *argument) {
         padUpdate(&pad);
         held = (padGetButtons(&pad) & both) == both ? held + 1 : 0;
         if (held >= 20) {
+            writeCardFile("/switch/frequency/fallo.txt",
+                          "CIERRE FORZADO con + y -. Mira registro.txt para ver hasta donde llego.\n");
             svcExitProcess();
         }
         svcSleepThread(100000000LL);
@@ -320,6 +327,7 @@ int main(void) {
     consoleInit(NULL);
     csrngInitialize();
     mkdir("sdmc:/switch/frequency", 0777);
+    cardSystem = fsdevGetDeviceFileSystem("sdmc");
     FILE *log = fopen(kLogPath, "w");
     if (log != NULL) {
         fclose(log);
