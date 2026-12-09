@@ -32,6 +32,14 @@ static Jit jit;
 #define BUILD_NUMBER 0
 #endif
 
+static bool consoleOn = true;
+
+static void refresh(void) {
+    if (consoleOn) {
+        consoleUpdate(NULL);
+    }
+}
+
 static const char kLogPath[] = "sdmc:/switch/frequency/registro.txt";
 static Mutex logLock;
 
@@ -53,7 +61,7 @@ static void say(const char *format, ...) {
 
 static void report(const char *text, long value) {
     say("  %s (%ld)\n", text, value);
-    consoleUpdate(NULL);
+    refresh();
 }
 
 static int openDisc(void) {
@@ -85,13 +93,13 @@ static void addCodeRegion(struct HostApi *host) {
     host->commitCode = commitCode;
     Result result = jitCreate(&jit, kCodeSize);
     say("memoria de codigo: 0x%x\n", result);
-    consoleUpdate(NULL);
+    refresh();
     if (R_FAILED(result)) {
         return;
     }
     result = jitTransitionToExecutable(&jit);
     say("tipo %d, activar: 0x%x\n", (int)jit.type, result);
-    consoleUpdate(NULL);
+    refresh();
     if (R_FAILED(result) || jitGetRwAddr(&jit) == jitGetRxAddr(&jit) ||
         jit.type == JitType_SetProcessMemoryPermission) {
         jitClose(&jit);
@@ -187,7 +195,7 @@ void __libnx_exception_handler(ThreadExceptionDump *dump) {
         fclose(file);
     }
     printf("\n%s\n", crashText);
-    consoleUpdate(NULL);
+    refresh();
     PadState pad;
     padInitializeDefault(&pad);
     while (appletMainLoop()) {
@@ -195,7 +203,7 @@ void __libnx_exception_handler(ThreadExceptionDump *dump) {
         if (padGetButtonsDown(&pad) & HidNpadButton_Plus) {
             break;
         }
-        consoleUpdate(NULL);
+        refresh();
     }
     consoleExit(NULL);
     exit(1);
@@ -207,7 +215,7 @@ static void randomBytes(void *buffer, size_t size) {
 
 static void step(const char *label, Result result) {
     say("%s: 0x%x\n", label, result);
-    consoleUpdate(NULL);
+    refresh();
 }
 
 static void load(void) {
@@ -261,8 +269,16 @@ static void load(void) {
         host.getProcAddress = getProcAddress;
 #endif
         say("datos %zu KB, memoria baja %zu MB\n", imageSize >> 10, heapSize >> 20);
-        consoleUpdate(NULL);
+        refresh();
+#ifdef FREQUENCY_GAME
+        consoleExit(NULL);
+        consoleOn = false;
+#endif
         int passed = callOnStack((void *)header.entry, &host, header.stackTop);
+#ifdef FREQUENCY_GAME
+        consoleInit(NULL);
+        consoleOn = true;
+#endif
         say("resultado: %s\n", passed ? "BIEN" : "INCOMPLETO");
         if (host.codeSize != 0) {
             jitClose(&jit);
@@ -314,14 +330,14 @@ int main(void) {
     padInitializeDefault(&pad);
 
     say("Prueba de memoria de codigo. Version %d\n\n", BUILD_NUMBER);
-    consoleUpdate(NULL);
+    refresh();
     static Thread watcher;
     if (R_SUCCEEDED(threadCreate(&watcher, watchExit, NULL, NULL, 0x4000, 0x2C, -2))) {
         threadStart(&watcher);
     }
     say("Para cerrar siempre: mantén + y - a la vez 2 segundos.\n");
     say("Pulsa A para empezar la prueba, o + para salir.\n");
-    consoleUpdate(NULL);
+    refresh();
     bool start = false;
     while (appletMainLoop()) {
         padUpdate(&pad);
@@ -333,7 +349,7 @@ int main(void) {
         if (pressed & HidNpadButton_Plus) {
             break;
         }
-        consoleUpdate(NULL);
+        refresh();
     }
     if (!start) {
         consoleExit(NULL);
@@ -352,7 +368,7 @@ int main(void) {
         if (padGetButtonsDown(&pad) & HidNpadButton_Plus) {
             break;
         }
-        consoleUpdate(NULL);
+        refresh();
     }
 
     consoleExit(NULL);
