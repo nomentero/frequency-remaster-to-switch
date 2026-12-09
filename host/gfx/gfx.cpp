@@ -228,6 +228,9 @@ void Present(void *) {
         SDL_GL_SwapWindow(g_pWindow);
     }
     ++g_nPresents;
+    if (g_nPresents <= 3 || g_nPresents % 300 == 0) {
+        fprintf(stderr, "gfx: frame %u\n", static_cast<unsigned>(g_nPresents));
+    }
 #ifdef __PROSPERO__
     // The system's splash screen stays up until the first picture (as Perfect Eye does), then the
     // rate the TV shows frames at, every 600.
@@ -348,6 +351,7 @@ void ParseShots() {
 }
 
 void Start() {
+    fprintf(stderr, "gfx: start\n");
     const char *pszMode = getenv("FREQ_GFX");
     if (pszMode != nullptr && strcmp(pszMode, "null") == 0) {
         return;
@@ -361,6 +365,7 @@ void Start() {
 #ifndef __PROSPERO__
     // Without a session bus, D-Bus would try to start one for SDL2 and wait on it for ever.
     setenv("DBUS_SESSION_BUS_ADDRESS", "disabled:", 0);
+    fprintf(stderr, "gfx: SDL_Init\n");
     if (SDL_Init(SDL_INIT_VIDEO) != 0) {
         if (pszMode == nullptr) {
             fprintf(stderr, "host: no display (%s), so nothing is drawn\n", SDL_GetError());
@@ -369,6 +374,7 @@ void Start() {
         Fail("cannot open the display");
     }
 #endif
+    fprintf(stderr, "gfx: SDL started\n");
     const char *pszScale = getenv("FREQ_SCALE");
     const char *pszOutput = getenv("FREQ_OUTPUT");
     const int nScale = pszScale != nullptr ? std::max(atoi(pszScale), 1) : 1;
@@ -420,6 +426,7 @@ void Start() {
         config.vk_extensions = extensions.data();
         config.vk_extension_count = nExtensions;
     } else {
+        fprintf(stderr, "gfx: creating the window %dx%d\n", nWindowWidth, nWindowHeight);
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
         SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 2);
@@ -434,6 +441,7 @@ void Start() {
             Fail("cannot create the OpenGL window");
         }
 
+        fprintf(stderr, "gfx: window and context ready\n");
         config.renderer = PS2GFX_RENDERER_OPENGL;
     }
 #endif
@@ -449,9 +457,11 @@ void Start() {
     if (g_bOutputShots) {
         config.aspect = bWidescreen ? PS2GFX_ASPECT_16_9 : PS2GFX_ASPECT_4_3;
     }
+    fprintf(stderr, "gfx: ps2gfx_init\n");
     if (ps2gfx_init(&config) != 0) {
         Fail("cannot start ps2gfx");
     }
+    fprintf(stderr, "gfx: ps2gfx ready\n");
     ParseShots();
     pthread_t thread;
     if (pthread_create(&thread, nullptr, RunPresents, nullptr) != 0) {
