@@ -283,6 +283,23 @@ static void load(void) {
     }
 }
 
+/* Holding + and - together for two seconds ends the process, even when the game is stuck. */
+static void watchExit(void *argument) {
+    (void)argument;
+    PadState pad;
+    padInitializeDefault(&pad);
+    const u64 both = HidNpadButton_Plus | HidNpadButton_Minus;
+    int held = 0;
+    for (;;) {
+        padUpdate(&pad);
+        held = (padGetButtons(&pad) & both) == both ? held + 1 : 0;
+        if (held >= 20) {
+            svcExitProcess();
+        }
+        svcSleepThread(100000000LL);
+    }
+}
+
 int main(void) {
     consoleInit(NULL);
     csrngInitialize();
@@ -298,6 +315,30 @@ int main(void) {
 
     say("Prueba de memoria de codigo. Version %d\n\n", BUILD_NUMBER);
     consoleUpdate(NULL);
+    static Thread watcher;
+    if (R_SUCCEEDED(threadCreate(&watcher, watchExit, NULL, NULL, 0x4000, 0x2C, -2))) {
+        threadStart(&watcher);
+    }
+    say("Para cerrar siempre: mantén + y - a la vez 2 segundos.\n");
+    say("Pulsa A para empezar la prueba, o + para salir.\n");
+    consoleUpdate(NULL);
+    bool start = false;
+    while (appletMainLoop()) {
+        padUpdate(&pad);
+        u64 pressed = padGetButtonsDown(&pad);
+        if (pressed & HidNpadButton_A) {
+            start = true;
+            break;
+        }
+        if (pressed & HidNpadButton_Plus) {
+            break;
+        }
+        consoleUpdate(NULL);
+    }
+    if (!start) {
+        consoleExit(NULL);
+        return 0;
+    }
     if (envGetOwnProcessHandle() != INVALID_HANDLE && envIsSyscallHinted(0x73) &&
         envIsSyscallHinted(0x77) && envIsSyscallHinted(0x78)) {
         load();
