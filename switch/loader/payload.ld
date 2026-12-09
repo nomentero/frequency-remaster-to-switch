@@ -14,7 +14,7 @@ SECTIONS {
         initArrayEnd = .;
     }
     .tdata : ALIGN(64) { tlsImage = .; *(.tdata .tdata.*) tlsImageEnd = .; }
-    .tbss : { *(.tbss .tbss.*) *(.tcommon) tlsEnd = .; }
+    .tbss : ALIGN(64) { *(.tbss .tbss.*) *(.tcommon) tlsEnd = .; }
     .data : { *(.data .data.*) *(.got*) }
     .bss : { *(.bss .bss.*) *(COMMON) }
     . = ALIGN(0x1000);

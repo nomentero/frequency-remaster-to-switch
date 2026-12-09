@@ -127,6 +127,10 @@ int startRuntime(const struct HostApi *api) {
     host->report("tamano de TLS", (long)tlsSize);
     prepareTls(mainTls);
     setSlot(0, threadKey(), mainTls);
+    if ((char *)&currentThread < mainTls || (char *)&currentThread >= mainTls + tlsSize) {
+        host->report("TLS fuera de sitio", (long)((char *)&currentThread - mainTls));
+        return 0;
+    }
     return 1;
 }
 
