@@ -1366,8 +1366,11 @@ void HostLoadEzmidi() {
 
 void HostAudioStart() {
     HostUseSystemHeap(1);
+    fprintf(stderr, "host: audio, creating the SPU\n");
     g_pSpu = new Spu;
+    fprintf(stderr, "host: audio, SPU created\n");
     SdInit();
+    fprintf(stderr, "host: audio, driver started\n");
     // FREQ_CLOCK=fixed renders at the frame loop's ticks (HostAudioFixedTick()), to the file only:
     // in 5.1 with FREQ_SURROUND=1.
     const bool bFixed = HostFixedClockNs() >= 0;
@@ -1386,7 +1389,9 @@ void HostAudioStart() {
         WriteWavHeader();
     }
     if (!bFixed) {
+        fprintf(stderr, "host: audio, opening the device\n");
         OpenDevice();
+        fprintf(stderr, "host: audio, device open\n");
     }
     HostUseSystemHeap(0);
     g_nAnchorNs.store(NowNs());
