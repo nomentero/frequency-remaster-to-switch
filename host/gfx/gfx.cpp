@@ -381,6 +381,12 @@ void Start() {
     int nWindowWidth = g_bOutputShots ?
                            nWindowHeight * (bWidescreen ? 16 : 4) / (bWidescreen ? 9 : 3) :
                            kScreenWidth;
+#ifdef __SWITCH__
+    // The window of the console takes only the sizes of its two screens.
+    g_bOutputShots = true;
+    nWindowWidth = 1280;
+    nWindowHeight = 720;
+#endif
     if (pszOutput != nullptr && (sscanf(pszOutput, "%dx%d", &nWindowWidth, &nWindowHeight) != 2 ||
                                  nWindowWidth <= 0 || nWindowHeight <= 0)) {
         fprintf(stderr, "host: FREQ_OUTPUT is not <width>x<height>\n");
