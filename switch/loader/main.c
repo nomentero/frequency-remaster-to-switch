@@ -1,7 +1,9 @@
 #include <malloc.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <switch.h>
 
 #include "payload.h"
@@ -30,8 +32,27 @@ static Jit jit;
 #define BUILD_NUMBER 0
 #endif
 
+static const char kLogPath[] = "sdmc:/switch/frequency/registro.txt";
+static Mutex logLock;
+
+static void say(const char *format, ...) {
+    char text[512];
+    va_list arguments;
+    va_start(arguments, format);
+    vsnprintf(text, sizeof(text), format, arguments);
+    va_end(arguments);
+    fputs(text, stdout);
+    mutexLock(&logLock);
+    FILE *file = fopen(kLogPath, "a");
+    if (file != NULL) {
+        fputs(text, file);
+        fclose(file);
+    }
+    mutexUnlock(&logLock);
+}
+
 static void report(const char *text, long value) {
-    printf("  %s (%ld)\n", text, value);
+    say("  %s (%ld)\n", text, value);
     consoleUpdate(NULL);
 }
 
@@ -63,13 +84,13 @@ static void addCodeRegion(struct HostApi *host) {
     static const size_t kCodeSize = (size_t)16 << 20;
     host->commitCode = commitCode;
     Result result = jitCreate(&jit, kCodeSize);
-    printf("memoria de codigo: 0x%x\n", result);
+    say("memoria de codigo: 0x%x\n", result);
     consoleUpdate(NULL);
     if (R_FAILED(result)) {
         return;
     }
     result = jitTransitionToExecutable(&jit);
-    printf("tipo %d, activar: 0x%x\n", (int)jit.type, result);
+    say("tipo %d, activar: 0x%x\n", (int)jit.type, result);
     consoleUpdate(NULL);
     if (R_FAILED(result) || jitGetRwAddr(&jit) == jitGetRxAddr(&jit) ||
         jit.type == JitType_SetProcessMemoryPermission) {
@@ -185,7 +206,7 @@ static void randomBytes(void *buffer, size_t size) {
 }
 
 static void step(const char *label, Result result) {
-    printf("%s: 0x%x\n", label, result);
+    say("%s: 0x%x\n", label, result);
     consoleUpdate(NULL);
 }
 
@@ -196,14 +217,14 @@ static void load(void) {
     size_t dataSize = kDataLimit - kDataBase;
     size_t imageSize = end - kDataBase;
     if ((u64)header.dataStart != kDataBase || end >= kDataLimit - ((u64)16 << 20)) {
-        printf("la imagen no cabe: %llx\n", (unsigned long long)end);
+        say("la imagen no cabe: %llx\n", (unsigned long long)end);
         return;
     }
 
     u8 *codeSource = memalign(0x1000, codeSize);
     u8 *dataSource = memalign(0x1000, dataSize);
     if (codeSource == NULL || dataSource == NULL) {
-        printf("sin memoria\n");
+        say("sin memoria\n");
         free(codeSource);
         free(dataSource);
         return;
@@ -239,10 +260,10 @@ static void load(void) {
         SDL_SetMainReady();
         host.getProcAddress = getProcAddress;
 #endif
-        printf("datos %zu KB, memoria baja %zu MB\n", imageSize >> 10, heapSize >> 20);
+        say("datos %zu KB, memoria baja %zu MB\n", imageSize >> 10, heapSize >> 20);
         consoleUpdate(NULL);
         int passed = callOnStack((void *)header.entry, &host, header.stackTop);
-        printf("resultado: %s\n", passed ? "BIEN" : "INCOMPLETO");
+        say("resultado: %s\n", passed ? "BIEN" : "INCOMPLETO");
         if (host.codeSize != 0) {
             jitClose(&jit);
         }
@@ -265,20 +286,25 @@ static void load(void) {
 int main(void) {
     consoleInit(NULL);
     csrngInitialize();
+    mkdir("sdmc:/switch/frequency", 0777);
+    FILE *log = fopen(kLogPath, "w");
+    if (log != NULL) {
+        fclose(log);
+    }
     padConfigureInput(1, HidNpadStyleSet_NpadStandard);
 
     PadState pad;
     padInitializeDefault(&pad);
 
-    printf("Prueba de memoria de codigo. Version %d\n\n", BUILD_NUMBER);
+    say("Prueba de memoria de codigo. Version %d\n\n", BUILD_NUMBER);
     consoleUpdate(NULL);
     if (envGetOwnProcessHandle() != INVALID_HANDLE && envIsSyscallHinted(0x73) &&
         envIsSyscallHinted(0x77) && envIsSyscallHinted(0x78)) {
         load();
     } else {
-        printf("El cargador homebrew no da permiso.\n");
+        say("El cargador homebrew no da permiso.\n");
     }
-    printf("\nPulsa + para salir.\n");
+    say("\nPulsa + para salir.\n");
 
     while (appletMainLoop()) {
         padUpdate(&pad);
