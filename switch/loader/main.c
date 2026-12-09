@@ -49,7 +49,9 @@ static void say(const char *format, ...) {
     va_start(arguments, format);
     vsnprintf(text, sizeof(text), format, arguments);
     va_end(arguments);
-    fputs(text, stdout);
+    if (consoleOn) {
+        fputs(text, stdout);
+    }
     mutexLock(&logLock);
     FILE *file = fopen(kLogPath, "a");
     if (file != NULL) {
