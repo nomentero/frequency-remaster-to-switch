@@ -90,7 +90,12 @@ const struct HostApi *SwitchHostApi(void) {
 }
 
 void *SwitchGetProcAddress(const char *name) {
-    return host->getProcAddress == NULL ? NULL : host->getProcAddress(name);
+    void *address = host->getProcAddress == NULL ? NULL : host->getProcAddress(name);
+    if (strncmp(name, "glGetInteger", 12) == 0 || strncmp(name, "glGetString", 11) == 0 ||
+        ((uintptr_t)address != 0 && (uintptr_t)address < 0x10000)) {
+        host->report(name, (long)(uintptr_t)address);
+    }
+    return address;
 }
 
 static ssize_t consoleWrite(struct _reent *reent, void *file, const char *text, size_t size) {
