@@ -226,6 +226,10 @@ CConfig::PathType CConfig::GetConfigPath() const
 
 void CConfig::Load()
 {
+#ifdef __SWITCH__
+	// The preferences live in memory only; the game's own file calls would take the read.
+	return;
+#endif
 	std::unique_ptr<Xml::CNode> document;
 
 	try
