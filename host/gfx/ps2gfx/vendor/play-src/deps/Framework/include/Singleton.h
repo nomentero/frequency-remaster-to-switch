@@ -8,12 +8,20 @@ template <typename Type> class CSingleton
 public:
 	static Type& GetInstance()
 	{
+#ifdef __SWITCH__
+		// The first call comes from the main thread, before any other thread can reach it.
+		if(!m_instance)
+		{
+			m_instance.reset(new Type());
+		}
+#else
 		std::call_once(m_onceFlag, 
 			[] ()
 			{
 				m_instance.reset(new Type());
 			}
 		);
+#endif
 		return *m_instance;
 	}
 
