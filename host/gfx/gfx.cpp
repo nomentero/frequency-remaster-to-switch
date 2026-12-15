@@ -206,7 +206,8 @@ void PresentLocked(unsigned nTick) {
 void MakeCurrent(void *) {
     HostUseSystemHeap(1);
     if (g_context != nullptr) {
-        SDL_GL_MakeCurrent(g_pWindow, g_context);
+        int result = SDL_GL_MakeCurrent(g_pWindow, g_context);
+        fprintf(stderr, "gfx: make current on the GS thread: %d %s\n", result, SDL_GetError());
     }
 }
 

@@ -71,6 +71,14 @@ namespace
 			fprintf(stderr, "gs: context current, glewInit\n");
 			glewExperimental = GL_TRUE;
 			glewInit();
+			fprintf(stderr, "gs: OpenGL %s on %s\n",
+			        reinterpret_cast<const char*>(glGetString(GL_VERSION)),
+			        reinterpret_cast<const char*>(glGetString(GL_RENDERER)));
+			{
+				GLint probe = -1;
+				glGetIntegerv(GL_MAX_TEXTURE_SIZE, &probe);
+				fprintf(stderr, "gs: largest texture %d\n", static_cast<int>(probe));
+			}
 			fprintf(stderr, "gs: glew ready, creating the renderer\n");
 			CGSH_OpenGL::InitializeImpl();
 			fprintf(stderr, "gs: renderer ready\n");
