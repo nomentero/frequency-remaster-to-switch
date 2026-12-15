@@ -36,6 +36,7 @@ FORWARD(void, glDrawArrays, (unsigned mode, int first, int count), (mode, first,
 FORWARD(void, glEnable, (unsigned capability), (capability))
 FORWARD(void, glGenTextures, (int count, unsigned *textures), (count, textures))
 FORWARD(void, glGetIntegerv, (unsigned name, int *values), (name, values))
+FORWARD(const unsigned char *, glGetString, (unsigned name), (name))
 FORWARD(void,
         glGetTexImage,
         (unsigned target,
