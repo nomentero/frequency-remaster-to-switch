@@ -438,7 +438,9 @@ extern "C" int ps2gfx_init(const ps2gfx_config* config)
 	CGSHandler* gs = nullptr;
 	if(config->renderer == PS2GFX_RENDERER_OPENGL && config->make_current)
 	{
+		fprintf(stderr, "ps2gfx: creating the OpenGL handler\n");
 		gs = new CGSH_OpenGLLib();
+		fprintf(stderr, "ps2gfx: handler created\n");
 #ifndef PS2GFX_NO_OPENGL
 		if(config->res_factor > 1) CAppConfig::GetInstance().SetPreferenceInteger(PREF_CGSH_OPENGL_RESOLUTION_FACTOR, config->res_factor);
 #endif
@@ -464,7 +466,9 @@ extern "C" int ps2gfx_init(const ps2gfx_config* config)
 	appConfig.SetPreferenceBoolean(PREF_CGSHANDLER_WIDESCREEN, config->aspect == PS2GFX_ASPECT_16_9);
 	g->gs = gs;
 	gs->SetIntc(&g->intc);
+	fprintf(stderr, "ps2gfx: initializing the handler\n");
 	gs->Initialize();
+	fprintf(stderr, "ps2gfx: handler initialized\n");
 	CGSHandler::PRESENTATION_PARAMS pp;
 	pp.windowWidth = config->window_width ? config->window_width : 640;
 	pp.windowHeight = config->window_height ? config->window_height : 448;

@@ -63,12 +63,15 @@
 CGSHandler::CGSHandler(bool gsThreaded)
     : m_gsThreaded(gsThreaded)
 {
+	fprintf(stderr, "gs: constructor, preferences\n");
 	RegisterPreferences();
+	fprintf(stderr, "gs: preferences registered\n");
 
 	m_presentationParams.mode = static_cast<PRESENTATION_MODE>(CAppConfig::GetInstance().GetPreferenceInteger(PREF_CGSHANDLER_PRESENTATION_MODE));
 	m_presentationParams.windowWidth = 512;
 	m_presentationParams.windowHeight = 384;
 
+	fprintf(stderr, "gs: allocating the RAM\n");
 	m_pRAM = new uint8[RAMSIZE];
 	m_pCLUT = new uint16[CLUTENTRYCOUNT];
 	for(int i = 0; i < MAX_INFLIGHT_FRAMES; i++)
@@ -105,8 +108,19 @@ CGSHandler::CGSHandler(bool gsThreaded)
 
 	if(m_gsThreaded)
 	{
-		m_thread = std::thread([&]() { ThreadProc(); });
+		fprintf(stderr, "gs: creating the thread\n");
+		try
+		{
+			m_thread = std::thread([&]() { ThreadProc(); });
+		}
+		catch(const std::exception& exception)
+		{
+			fprintf(stderr, "gs: cannot create the thread: %s\n", exception.what());
+			throw;
+		}
+		fprintf(stderr, "gs: thread created\n");
 		Framework::ThreadUtils::SetThreadName(m_thread, "GS Thread");
+		fprintf(stderr, "gs: thread named\n");
 	}
 }
 
