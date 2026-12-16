@@ -68,9 +68,13 @@ namespace
 		{
 			fprintf(stderr, "gs: thread running, making the context current\n");
 			if(g_cfg.make_current) g_cfg.make_current(g_cfg.user);
-			fprintf(stderr, "gs: context current, glewInit\n");
+			fprintf(stderr, "gs: context current, first call\n");
+			fprintf(stderr, "gs: OpenGL before glew %s\n",
+			        reinterpret_cast<const char*>(glGetString(GL_VERSION)));
+			fprintf(stderr, "gs: first call worked, glewInit\n");
 			glewExperimental = GL_TRUE;
 			glewInit();
+			fprintf(stderr, "gs: glewInit finished\n");
 			fprintf(stderr, "gs: OpenGL %s on %s\n",
 			        reinterpret_cast<const char*>(glGetString(GL_VERSION)),
 			        reinterpret_cast<const char*>(glGetString(GL_RENDERER)));
